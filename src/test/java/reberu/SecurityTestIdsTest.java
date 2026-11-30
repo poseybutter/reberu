@@ -31,6 +31,37 @@ class SecurityTestIdsTest {
             Pattern.compile("(?<![A-Za-z0-9-])T-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*(?:-\\*)?");
     private static final Pattern CHECKLIST_ROW = Pattern.compile("^\\| `(T-[A-Z*-]+)` \\| (.+) \\|$");
 
+    private static final Pattern FLOW_TEST = Pattern.compile("`([A-Z][A-Za-z0-9]*)\\.([a-z][A-Za-z0-9]*)`");
+    private static final List<String> FLOW_BRANCHES = List.of(
+            "§7.3 이메일 초대 / 초대 만들기, 같은 대상 대기 초대는 `REVOKED`",
+            "§7.3 이메일 초대 / 팀 관리자 초대는 TEN-ADM-01이면 `PENDING_APPROVAL`, 조직 관리자 초대·설정 끔은 `PENDING`",
+            "§7.3 이메일 초대 / 조직 관리자 승인 → `PENDING`, 거절 → `REVOKED`",
+            "§7.3 이메일 초대 / 새 계정은 약관 동의 뒤 `ACTIVE`",
+            "§7.3 이메일 초대 / 첫 화면 초대 카드",
+            "§7.3 이메일 초대 / 수락 → 그 팀 첫 화면, 팀 없는 초대는 조직 멤버십만",
+            "§7.3 이메일 초대 / 이미 구성원·팀원, 끝난 멤버십의 수락",
+            "§7.3 이메일 초대 / 수락 실패(이메일 다름, 처리됨·기한 지남, 정지, 손님)",
+            "§7.3 이메일 초대 / 거절 → `DECLINED`",
+            "§7.4 초대 링크 / 로그인 세션 없음 → `401`",
+            "§7.4 초대 링크 / 쓸 수 없는 링크 공통 응답(토큰·꺼짐·만료·상한·권한 상실·손님·조직 정지·팀 정지)",
+            "§7.4 초대 링크 / 이미 그 팀 `ACTIVE` → 그 팀 첫 화면, 횟수 그대로",
+            "§7.4 초대 링크 / 승인 필요 → `REQUESTED`·A2",
+            "§7.4 초대 링크 / 승인 없음 → 조직·팀 `ACTIVE`, 그 팀 첫 화면",
+            "§7.4 초대 링크 / 끝난 멤버십(`LEFT`·`REJECTED`·`EXPIRED`), 조직 `REQUESTED`의 다시 판정",
+            "§7.4 초대 링크 / 만든 사람 × TEN-ADM-01 표",
+            "§7.5 가입 요청 / 숨은 조직은 검색·요청 모두 같은 `404`",
+            "§7.5 가입 요청 / 승인 필요 → `REQUESTED`, 바로 가입 → `ACTIVE`·`MEMBER`(A3)",
+            "§7.5 가입 요청 / 이미 구성원·정지·손님",
+            "§7.5 가입 요청 / 조직 관리자 승인(팀·역할 선택)·거절",
+            "§7.5 가입 요청 / 거절 뒤 다시 요청 대기, 내보내진 사람",
+            "§7.5 공개 팀 가입 / 조직 밖·손님·비공개·보관 팀·팀 정지 → `404`",
+            "§7.5 공개 팀 가입 / `ACTIVE` → 그 팀 첫 화면, `REQUESTED` → A2, 승인 필요 → `REQUESTED`, 바로 → `ACTIVE`·`TEAM_MEMBER`",
+            "§7.5 공개 팀 가입 / 내보내진 사람 → `REQUESTED`",
+            "§7.5 공개 팀 가입 / 팀 관리자 승인·거절",
+            "§7.6 손님 초대 / 승인 필요 → `PENDING_APPROVAL`, 승인 끔·조직 관리자가 만듦 → `PENDING`",
+            "§7.6 손님 초대 / 조직 관리자 승인 → `PENDING`, 거절 → `REVOKED`",
+            "§7.6 손님 초대 / 수락 → 조직 `GUEST`·팀 `ACTIVE`, 만료 시각 = 수락 시각 + 이용 일수");
+
     private static final Set<String> NOT_YET = Set.of();
 
     @Test
@@ -84,6 +115,59 @@ class SecurityTestIdsTest {
         }
 
         assertThat(documented).as("연결표를 아래처럼 고침:\n" + table(expected)).isEqualTo(expected);
+    }
+
+    @Test
+    @DisplayName("release-checklist.md 가입 흐름 표의 분기 끝이 정해진 목록과 같고, 끝마다 테스트가 있으며 적은 클래스.메서드는 실제 테스트")
+    void flowChecklistNamesRealTests() throws IOException {
+        Map<String, Set<String>> tests = new TreeMap<>();
+        for (Class<?> type : ReflectionSupport.findAllClassesInPackage("reberu", candidate -> true, name -> true)) {
+            Method[] methods;
+            try {
+                methods = type.getDeclaredMethods();
+            }
+            catch (LinkageError unavailable) {
+                continue;
+            }
+            for (Method method : methods) {
+                if (method.isAnnotationPresent(Test.class)) {
+                    tests.computeIfAbsent(type.getSimpleName(), key -> new TreeSet<>()).add(method.getName());
+                }
+            }
+        }
+        List<String> rows = new ArrayList<>();
+        boolean inSection = false;
+        for (String line : Files.readAllLines(CHECKLIST_DOC, StandardCharsets.UTF_8)) {
+            if (line.startsWith("#")) {
+                inSection = line.startsWith("### 1.3 ");
+                continue;
+            }
+            if (inSection && line.startsWith("| §")) {
+                rows.add(line);
+            }
+        }
+        List<String> branches = new ArrayList<>();
+        List<String> withoutTests = new ArrayList<>();
+        Set<String> unknown = new TreeSet<>();
+        for (String row : rows) {
+            String[] cells = row.split("\\|");
+            branches.add(cells[1].trim() + " / " + cells[2].trim());
+            Matcher matcher = FLOW_TEST.matcher(cells[3]);
+            boolean any = false;
+            while (matcher.find()) {
+                any = true;
+                if (!tests.getOrDefault(matcher.group(1), Set.of()).contains(matcher.group(2))) {
+                    unknown.add(matcher.group(1) + "." + matcher.group(2));
+                }
+            }
+            if (!any) {
+                withoutTests.add(row);
+            }
+        }
+
+        assertThat(branches).as("tenancy.md §7.3~7.6의 분기 끝").containsExactlyElementsOf(FLOW_BRANCHES);
+        assertThat(withoutTests).as("테스트를 적지 않은 분기 끝").isEmpty();
+        assertThat(unknown).as("없는 테스트").isEmpty();
     }
 
     @Test
