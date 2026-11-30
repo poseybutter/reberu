@@ -31,7 +31,7 @@ class SecurityTestIdsTest {
             Pattern.compile("(?<![A-Za-z0-9-])T-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*(?:-\\*)?");
     private static final Pattern CHECKLIST_ROW = Pattern.compile("^\\| `(T-[A-Z*-]+)` \\| (.+) \\|$");
 
-    private static final Set<String> NOT_YET = Set.of("T-AUTHZ-MATRIX");
+    private static final Set<String> NOT_YET = Set.of();
 
     @Test
     @DisplayName("security.md §15.1의 v0.1 보안 테스트 ID마다 그 ID를 이름에 적은 테스트가 하나 이상 있음")
