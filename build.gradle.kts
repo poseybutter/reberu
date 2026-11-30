@@ -5,7 +5,7 @@ plugins {
 }
 
 group = "io.github.poseybutter"
-version = "0.0.1-SNAPSHOT"
+version = "0.1.0"
 description = "reberu"
 
 java {
