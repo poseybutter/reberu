@@ -66,7 +66,7 @@
 
 ### 1.3 가입 흐름
 
-[architecture/tenancy.md](../architecture/tenancy.md) §7.3~7.6 흐름의 분기 끝과 그 끝을 확인하는 테스트다(PRD-MVP-13). 테스트는 `클래스.메서드`로 적고, `SecurityTestIdsTest`가 그 테스트가 있는지 대조한다. §7.7 도메인 자동 가입과 흐름의 알림은 v0.3이라 뺀다.
+[architecture/tenancy.md](../architecture/tenancy.md) §7.3~7.6 흐름의 분기 끝과 그 끝을 확인하는 테스트다(PRD-MVP-13). 테스트는 `클래스.메서드`로 적고, `SecurityTestIdsTest`가 그 테스트가 있는지 대조한다. 분기 끝 목록은 `SecurityTestIdsTest`에도 두어 행이 빠지거나 바뀌면 실패하게 한다. 흐름이 바뀌어 분기 끝을 고치면 둘을 함께 고친다. §7.7 도메인 자동 가입과 흐름의 알림은 v0.3이라 뺀다.
 
 | 흐름 | 분기 끝 | 테스트 |
 | --- | --- | --- |
