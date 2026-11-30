@@ -169,6 +169,9 @@ class JobTypeTest {
         Map<String, Object> noDefaults = new LinkedHashMap<>();
         noDefaults.put("name", "아");
         assertThat(fields(create(noDefaults))).containsExactly("defaults:REQUIRED");
+        Map<String, Object> noWeekStart = jobTypeBody("자", List.of(), List.of(), 1);
+        ((Map<?, ?>) noWeekStart.get("defaults")).remove("reportWeekStart");
+        assertThat(fields(create(noWeekStart))).containsExactly("defaults.reportWeekStart:REQUIRED");
         assertThat(count()).isEqualTo(4);
     }
 
@@ -187,7 +190,7 @@ class JobTypeTest {
     }
 
     @Test
-    @DisplayName("고치기: 보낸 값만 바뀌고 version 증가, 이미 만든 팀은 그대로, 같은 version 두 번이면 409")
+    @DisplayName("고치기: 보낸 값만 바뀌고 version 증가, 이미 만든 팀은 그대로, 같은 version 두 번이면 409, 기본값의 빠진 값은 REQUIRED")
     void updatesJobType() throws Exception {
         UUID basic = jobType("기본");
         String teamTitlesBefore = teamNoticeTitles();
@@ -207,6 +210,13 @@ class JobTypeTest {
         assertThat(code(stale)).isEqualTo("VERSION_CONFLICT");
         assertThat(jdbc.sql("SELECT after_value FROM org_activity_log WHERE action = 'JOB_TYPE_CHANGED'")
                 .query(String.class).single()).isEqualTo("name;defaults");
+
+        Map<String, Object> noWeekStart = new LinkedHashMap<>();
+        noWeekStart.put("version", 1);
+        Map<String, Object> defaults = defaults(List.of(), List.of(), 1);
+        defaults.remove("reportWeekStart");
+        noWeekStart.put("defaults", defaults);
+        assertThat(fields(update(basic, noWeekStart))).containsExactly("defaults.reportWeekStart:REQUIRED");
     }
 
     @Test

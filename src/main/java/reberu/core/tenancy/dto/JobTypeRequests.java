@@ -1,5 +1,6 @@
 package reberu.core.tenancy.dto;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.List;
@@ -17,7 +18,7 @@ public final class JobTypeRequests {
     public record Create(
             @NotNull @Size(max = JobTypeService.NAME_MAX) String name,
             @Size(max = JobTypeService.DESCRIPTION_MAX) String description,
-            @NotNull Defaults defaults) {
+            @NotNull @Valid Defaults defaults) {
 
         public NewJobType toNewJobType() {
             return new NewJobType(name, description, defaults.toDefaults());
@@ -29,7 +30,7 @@ public final class JobTypeRequests {
             @NotNull Integer version,
             @Size(max = JobTypeService.NAME_MAX) String name,
             @Size(max = JobTypeService.DESCRIPTION_MAX) String description,
-            Defaults defaults) {
+            @Valid Defaults defaults) {
 
         public JobTypeChange toChange() {
             return new JobTypeChange(version, name, description, defaults == null ? null : defaults.toDefaults());
