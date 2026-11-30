@@ -214,6 +214,30 @@ class InviteLinkRedeemTest {
     }
 
     @Test
+    @DisplayName("TEN-LINK-06·TEN-TST-17: 만든 팀 관리자가 조직에서 정지되면 그 링크는 공통 실패, 정지를 풀면 다시 쓰임")
+    void creatorSuspendedInOrgDisablesLink() throws Exception {
+        jdbc.sql("UPDATE organization SET member_admission_review = :off WHERE id = :org").param("off", false)
+                .param("org", orgId).update();
+        String token = token(create(teamAdmin, false, "VIEWER", 5));
+        String reference = failureBody();
+
+        assertThat(perform(post("/api/orgs/" + orgId + "/members/" + teamAdmin + "/suspend"), orgAdmin).getStatus())
+                .isEqualTo(204);
+        MockHttpServletResponse suspended = redeem(outsider, token);
+
+        assertThat(suspended.getStatus()).isEqualTo(404);
+        assertThat(withoutTraceId(suspended)).isEqualTo(reference);
+        assertThat(orgMembership(outsider)).isNull();
+        assertThat(useCount(token)).isZero();
+
+        assertThat(perform(post("/api/orgs/" + orgId + "/members/" + teamAdmin + "/unsuspend"), orgAdmin)
+                .getStatus()).isEqualTo(204);
+        assertThat(json(redeem(outsider, token), 200).get("result").asString()).isEqualTo("JOINED");
+        assertThat(orgMembership(outsider)).isEqualTo("ACTIVE MEMBER LINK false");
+        assertThat(useCount(token)).isOne();
+    }
+
+    @Test
     @DisplayName("§7.4: 조직 ACTIVE 구성원이 승인 필요 링크를 쓰면 팀만 REQUESTED, 조직 멤버십은 그대로이고 TEN-ADM-01과 상관없음")
     void activeMemberRequestsTeamOnly() throws Exception {
         String orgAdminLink = token(create(orgAdmin, true, "VIEWER", 5));
@@ -406,6 +430,16 @@ class InviteLinkRedeemTest {
 
     private String body(String token) throws Exception {
         return jsonMapper.writeValueAsString(Map.of("token", token));
+    }
+
+    private String failureBody() throws Exception {
+        return withoutTraceId(redeem(outsider, "A".repeat(43)));
+    }
+
+    private String withoutTraceId(MockHttpServletResponse response) throws Exception {
+        ObjectNode node = (ObjectNode) jsonMapper.readTree(response.getContentAsString());
+        node.remove("traceId");
+        return node.toString();
     }
 
     private void disableLink(String token) {

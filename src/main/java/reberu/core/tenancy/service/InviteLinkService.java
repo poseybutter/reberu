@@ -194,7 +194,7 @@ public class InviteLinkService {
             return Redemption.FAILED;
         }
         boolean creatorOrgAdmin = orgAdmin(organization.id(), link.createdBy());
-        if (!creatorOrgAdmin && !teamAdmin(team.id(), link.createdBy())) {
+        if (!creatorOrgAdmin && !teamAdmin(organization.id(), team.id(), link.createdBy())) {
             return Redemption.FAILED;
         }
         OrgMembership orgMembership = orgMemberships.findByOrgIdAndAccountId(organization.id(), accountId)
@@ -281,7 +281,7 @@ public class InviteLinkService {
     }
 
     private void requireAdmin(UUID orgId, UUID teamId, UUID actorId) {
-        if (!orgAdmin(orgId, actorId) && !teamAdmin(teamId, actorId)) {
+        if (!orgAdmin(orgId, actorId) && !teamAdmin(orgId, teamId, actorId)) {
             throw new ReberuException(ErrorCode.FORBIDDEN_ACTION);
         }
     }
@@ -293,11 +293,14 @@ public class InviteLinkService {
                 .isPresent();
     }
 
-    private boolean teamAdmin(UUID teamId, UUID accountId) {
+    private boolean teamAdmin(UUID orgId, UUID teamId, UUID accountId) {
         return teamMemberships.findByTeamIdAndAccountId(teamId, accountId)
                 .filter(membership -> membership.state() == MembershipState.ACTIVE
                         && membership.role() == TeamRole.TEAM_ADMIN)
-                .isPresent();
+                .isPresent()
+                && orgMemberships.findByOrgIdAndAccountId(orgId, accountId)
+                        .filter(membership -> membership.state() == MembershipState.ACTIVE)
+                        .isPresent();
     }
 
     private static void requireLinksAllowed(Organization organization) {
