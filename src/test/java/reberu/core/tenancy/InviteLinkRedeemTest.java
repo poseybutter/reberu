@@ -194,6 +194,62 @@ class InviteLinkRedeemTest {
         assertThat(log("team_activity_log", "TEAM_MEMBER_JOINED", left)).containsExactly("LEFT TEAM_MEMBER");
         assertThat(json(redeem(formerGuest, token), 200).get("result").asString()).isEqualTo("JOINED");
         assertThat(orgMembership(formerGuest)).isEqualTo("ACTIVE MEMBER INVITATION false");
+
+        UUID rejected = newAccount("rejected@example.com");
+        insertOrgMembership(rejected, "MEMBER", "REJECTED");
+        insertTeamMembership(rejected, "TEAM_MEMBER", "REJECTED");
+        UUID teamRejected = newAccount("team-rejected@example.com");
+        insertOrgMembership(teamRejected, "MEMBER", "ACTIVE");
+        insertTeamMembership(teamRejected, "VIEWER", "REJECTED");
+        UUID teamExpired = newAccount("team-expired@example.com");
+        insertOrgMembership(teamExpired, "MEMBER", "ACTIVE");
+        insertTeamMembership(teamExpired, "VIEWER", "EXPIRED");
+
+        for (UUID account : List.of(rejected, teamRejected, teamExpired)) {
+            assertThat(json(redeem(account, token), 200).get("result").asString()).isEqualTo("JOINED");
+            assertThat(orgMembership(account)).isEqualTo("ACTIVE MEMBER INVITATION false");
+            assertThat(teamMembership(account)).isEqualTo("ACTIVE TEAM_MEMBER INVITATION " + linkId(token));
+        }
+        assertThat(useCount(token)).isEqualTo(5);
+    }
+
+    @Test
+    @DisplayName("§7.4: 조직 ACTIVE 구성원이 승인 필요 링크를 쓰면 팀만 REQUESTED, 조직 멤버십은 그대로이고 TEN-ADM-01과 상관없음")
+    void activeMemberRequestsTeamOnly() throws Exception {
+        String orgAdminLink = token(create(orgAdmin, true, "VIEWER", 5));
+        String teamAdminLink = token(create(teamAdmin, true, "TEAM_MEMBER", 5));
+        UUID first = newAccount("first-member@example.com");
+        insertOrgMembership(first, "MEMBER", "ACTIVE");
+        UUID second = newAccount("second-member@example.com");
+        insertOrgMembership(second, "MEMBER", "ACTIVE");
+
+        assertThat(json(redeem(first, orgAdminLink), 200).get("result").asString()).isEqualTo("REQUESTED");
+        assertThat(json(redeem(second, teamAdminLink), 200).get("result").asString()).isEqualTo("REQUESTED");
+
+        assertThat(orgMembership(first)).isEqualTo("ACTIVE MEMBER INVITATION false");
+        assertThat(orgMembership(second)).isEqualTo("ACTIVE MEMBER INVITATION false");
+        assertThat(teamMembership(first)).isEqualTo("REQUESTED VIEWER LINK " + linkId(orgAdminLink));
+        assertThat(teamMembership(second)).isEqualTo("REQUESTED TEAM_MEMBER LINK " + linkId(teamAdminLink));
+        assertThat(log("org_activity_log", "ORG_MEMBER_REQUESTED", first)).isEmpty();
+        assertThat(log("org_activity_log", "ORG_MEMBER_REQUESTED", second)).isEmpty();
+        assertThat(useCount(orgAdminLink)).isOne();
+        assertThat(useCount(teamAdminLink)).isOne();
+    }
+
+    @Test
+    @DisplayName("§7.4·TEN-LINK-10: 조직 멤버십이 REQUESTED여도 승인 없는 조직 관리자 링크는 다시 판정해 바로 구성원·팀원")
+    void requestedMembershipIsJudgedAgain() throws Exception {
+        String token = token(create(orgAdmin, false, "VIEWER", 5));
+        insertOrgMembership(outsider, "MEMBER", "REQUESTED");
+
+        JsonNode joined = json(redeem(outsider, token), 200);
+
+        assertThat(joined.get("result").asString()).isEqualTo("JOINED");
+        assertThat(joined.get("next").get("screen").asString()).isEqualTo("TEAM_HOME");
+        assertThat(orgMembership(outsider)).startsWith("ACTIVE MEMBER ");
+        assertThat(teamMembership(outsider)).isEqualTo("ACTIVE VIEWER LINK " + linkId(token));
+        assertThat(log("org_activity_log", "ORG_MEMBER_JOINED", outsider)).containsExactly("REQUESTED MEMBER");
+        assertThat(useCount(token)).isOne();
     }
 
     @Test

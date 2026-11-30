@@ -268,6 +268,30 @@ class InvitationTest {
     }
 
     @Test
+    @DisplayName("§7.6: 팀 관리자의 손님 초대는 조직 관리자 승인으로 PENDING, 거절로 REVOKED, 다시 처리하면 409")
+    void reviewsGuestInvitation() throws Exception {
+        List<String> ids = invitationIds(createForTeam(teamAdmin, teamId, invite(List.of("guest@example.com",
+                "guest2@example.com"), "GUEST", null, "VIEWER", 14)));
+        assertThat(state(ids.get(0))).isEqualTo("PENDING_APPROVAL");
+        assertThat(state(ids.get(1))).isEqualTo("PENDING_APPROVAL");
+
+        assertThat(review(orgAdmin, ids.get(0), "approve").getStatus()).isEqualTo(204);
+        assertThat(review(orgAdmin, ids.get(1), "reject").getStatus()).isEqualTo(204);
+
+        assertThat(state(ids.get(0))).isEqualTo("PENDING");
+        assertThat(state(ids.get(1))).isEqualTo("REVOKED");
+        assertThat(code(review(orgAdmin, ids.get(0), "reject"), 409)).isEqualTo("ALREADY_PROCESSED");
+        assertThat(code(review(orgAdmin, ids.get(1), "approve"), 409)).isEqualTo("ALREADY_PROCESSED");
+        assertThat(jdbc.sql("SELECT kind, guest_days FROM invitation WHERE id = :id").param("id", ids.get(0))
+                .query((rs, rowNum) -> rs.getString("kind") + " " + rs.getInt("guest_days")).single())
+                .isEqualTo("GUEST 14");
+        assertThat(teamLog(teamId, "INVITATION_APPROVED"))
+                .containsExactly(orgAdmin + " " + ids.get(0) + " PENDING_APPROVAL PENDING");
+        assertThat(teamLog(teamId, "INVITATION_REJECTED"))
+                .containsExactly(orgAdmin + " " + ids.get(1) + " PENDING_APPROVAL REVOKED");
+    }
+
+    @Test
     @DisplayName("SEC-SESS-10·TEN-PERM: 승인·거절은 최근 인증 필요, 팀 관리자는 조직 초대 API 403, 남의 조직 초대는 404, 보관한 팀의 초대 승인은 409 READ_ONLY")
     void reviewIsOrgAdminOnly() throws Exception {
         List<String> ids = invitationIds(createForTeam(teamAdmin, teamId, invite(List.of("a@example.com",
