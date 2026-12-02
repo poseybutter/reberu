@@ -170,6 +170,8 @@ class TeamSettingsTest {
                 "reportWeekStart:NOT_ALLOWED_VALUE", "noticeTitles:TOO_LONG");
         assertThat(fields(updateSettings(teamAdmin, Map.of("version", 0, "noticeTitles", List.of("공지", " 공지 ")))))
                 .containsExactly("noticeTitles:DUPLICATE");
+        assertThat(fields(updateSettings(teamAdmin, Map.of("version", 0, "noticeTitles", List.of("가".repeat(41))))))
+                .containsExactly("noticeTitles:TOO_LONG");
         for (String extra : List.of("state", "orgId", "jobTypeId", "nameKey", "id")) {
             Map<String, Object> mass = new LinkedHashMap<>();
             mass.put("version", 0);
@@ -177,6 +179,8 @@ class TeamSettingsTest {
             assertThat(updateSettings(teamAdmin, mass).getStatus()).as(extra).isEqualTo(400);
         }
         assertThat(teamVersion()).isZero();
+        assertThat(json(updateSettings(teamAdmin, Map.of("version", 0, "noticeTitles", List.of("가".repeat(40)))), 200)
+                .get("noticeTitles").get(0).asString()).hasSize(40);
     }
 
     @Test

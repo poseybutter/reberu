@@ -149,6 +149,8 @@ class JobTypeTest {
         Map<String, Object> badModule = jobTypeBody("가", List.of(), List.of(), 1);
         badModule.put("defaults", badDefaults);
         assertThat(fields(create(badModule))).containsExactly("defaults.modules:INVALID_FORMAT");
+        badDefaults.put("modules", List.of("a".repeat(41)));
+        assertThat(fields(create(badModule))).containsExactly("defaults.modules:INVALID_FORMAT");
 
         List<String> tooMany = new ArrayList<>();
         for (int i = 0; i <= JobTypeService.LABELS_MAX; i++) {
@@ -162,6 +164,8 @@ class JobTypeTest {
                 .containsExactly("defaults.taskLabels:REQUIRED");
         assertThat(fields(create(jobTypeBody("마", List.of("가".repeat(31)), List.of(), 1))))
                 .containsExactly("defaults.taskLabels:TOO_LONG");
+        assertThat(fields(create(jobTypeBody("마", List.of(), List.of("가".repeat(41)), 1))))
+                .containsExactly("defaults.noticeTitles:TOO_LONG");
         assertThat(fields(create(jobTypeBody("바", List.of(), List.of(), 8))))
                 .containsExactly("defaults.reportWeekStart:NOT_ALLOWED_VALUE");
         assertThat(fields(create(jobTypeBody("사", List.of(), List.of(), 0))))
@@ -173,6 +177,8 @@ class JobTypeTest {
         ((Map<?, ?>) noWeekStart.get("defaults")).remove("reportWeekStart");
         assertThat(fields(create(noWeekStart))).containsExactly("defaults.reportWeekStart:REQUIRED");
         assertThat(count()).isEqualTo(4);
+        assertThat(create(jobTypeBody("차", List.of("가".repeat(30)), List.of("가".repeat(40)), 1)).getStatus())
+                .isEqualTo(201);
     }
 
     @Test

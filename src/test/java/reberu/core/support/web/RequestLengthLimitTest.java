@@ -136,14 +136,20 @@ class RequestLengthLimitTest {
                     || constrained(component.getType(), visiting)) {
                 return true;
             }
-            if (component.getAnnotatedType() instanceof AnnotatedParameterizedType parameterized) {
-                AnnotatedType element = parameterized.getAnnotatedActualTypeArguments()[0];
-                if (hasConstraint(element.getAnnotations()) || constrained(raw(element), visiting)) {
-                    return true;
-                }
+            if (component.getAnnotatedType() instanceof AnnotatedParameterizedType parameterized
+                    && constrainedElement(parameterized.getAnnotatedActualTypeArguments()[0], visiting)) {
+                return true;
             }
         }
         return false;
+    }
+
+    private static boolean constrainedElement(AnnotatedType element, Set<Class<?>> visiting) {
+        if (hasConstraint(element.getAnnotations()) || constrained(raw(element), visiting)) {
+            return true;
+        }
+        return element instanceof AnnotatedParameterizedType parameterized
+                && constrainedElement(parameterized.getAnnotatedActualTypeArguments()[0], visiting);
     }
 
     private static boolean hasConstraint(Annotation[] annotations) {
