@@ -1,6 +1,6 @@
 # 릴리스 점검
 
-> 버전: v0.3.0\
+> 버전: v0.4.0\
 > 수정일: 2026-11-30
 
 단계(MVP 단계, [product/overview.md](../product/overview.md) §6)를 마칠 때 확인한 것을 남긴다. 완료 기준이 어느 테스트로 확인되는지를 여기서 찾는다. 보안 테스트의 정의는 [architecture/security.md](../architecture/security.md) §15를 따른다.
@@ -80,7 +80,7 @@
 | §7.3 이메일 초대 | 수락 실패(이메일 다름, 처리됨·기한 지남, 정지, 손님) | `MyInvitationTest.acceptsOnlyExactEmail`, `MyInvitationTest.rechecksAtAcceptance`, `MyInvitationTest.suspendedMembershipCannotAccept`, `MyInvitationTest.guestCannotAcceptMemberInvitation` |
 | §7.3 이메일 초대 | 거절 → `DECLINED` | `MyInvitationTest.declinesInvitations` |
 | §7.4 초대 링크 | 로그인 세션 없음 → `401` | `InviteLinkRedeemTest.unauthenticatedIsRejected` |
-| §7.4 초대 링크 | 쓸 수 없는 링크 공통 응답(토큰·꺼짐·만료·상한·권한 상실·손님·조직 정지·팀 정지) | `InviteLinkRedeemTest.everyFailureLooksTheSame`, `InviteLinkRedeemTest.orgAndTeamStateDisableLinks` |
+| §7.4 초대 링크 | 쓸 수 없는 링크 공통 응답(토큰·꺼짐·만료·상한·권한 상실·손님·조직 정지·팀 정지) | `InviteLinkRedeemTest.everyFailureLooksTheSame`, `InviteLinkRedeemTest.orgAndTeamStateDisableLinks`, `InviteLinkRedeemTest.creatorSuspendedInOrgDisablesLink` |
 | §7.4 초대 링크 | 이미 그 팀 `ACTIVE` → 그 팀 첫 화면, 횟수 그대로 | `InviteLinkRedeemTest.activeMemberIsAlreadyMember` |
 | §7.4 초대 링크 | 승인 필요 → `REQUESTED`·A2 | `InviteLinkRedeemTest.approvalLinkRequests`, `InviteLinkRedeemTest.activeMemberRequestsTeamOnly` |
 | §7.4 초대 링크 | 승인 없음 → 조직·팀 `ACTIVE`, 그 팀 첫 화면 | `InviteLinkRedeemTest.outsiderJoins` |
@@ -98,3 +98,50 @@
 | §7.6 손님 초대 | 승인 필요 → `PENDING_APPROVAL`, 승인 끔·조직 관리자가 만듦 → `PENDING` | `InvitationTest.guestInvitations` |
 | §7.6 손님 초대 | 조직 관리자 승인 → `PENDING`, 거절 → `REVOKED` | `InvitationTest.reviewsGuestInvitation` |
 | §7.6 손님 초대 | 수락 → 조직 `GUEST`·팀 `ACTIVE`, 만료 시각 = 수락 시각 + 이용 일수 | `MyInvitationTest.guestExpiryFollowsTeams`, `MyInvitationTest.memberAcceptsGuestInvitationWithoutExpiry` |
+
+### 1.4 완료 기준
+
+[product/overview.md](../product/overview.md) §6의 v0.1 완료 기준과 그 기준을 확인하는 테스트다.
+
+- PRD-MVP-10: `IsolationTest`. 조직 2개·팀 3개·두 조직에 걸친 계정으로 만든 데이터에서 모든 조직·팀 엔드포인트가 남의 조직·팀에 같은 `404` 본문을 준다.
+- PRD-MVP-11: `AuthorizationMatrixTest`와 §1.2의 조건부 칸 테스트
+- PRD-MVP-12: `ModuleManagementTest.followsModuleLifecycle`
+- PRD-MVP-13: §1.3의 테스트와 `SecurityTestIdsTest.flowChecklistNamesRealTests`
+- PRD-MVP-14: CI(`ci.yml`)가 PR마다 PostgreSQL·MySQL·MariaDB에서 `./gradlew test bootJar`를 돌린다.
+
+### 1.5 주기 작업
+
+정해진 때 도는 작업(`@Scheduled`)과 서버가 여러 대일 때의 처리다. 모두 사용자 권한이나 세션 없이 돈다([architecture/security.md](../architecture/security.md) SEC-AUTHZ-14). 이 표는 `ScheduledJobsTest`가 코드의 `@Scheduled` 메서드와 대조한다. 작업을 더하거나 빼면 표도 함께 고친다.
+
+| 작업 | 하는 일 | 서버가 여러 대일 때 |
+| --- | --- | --- |
+| `ActivityLogCleanup.scheduled` | 보관 기간이 지난 활동 기록 삭제 | 같은 조건의 삭제라 겹쳐도 결과가 같다 |
+| `SignupService.deleteExpired` | 기한이 지난 가입 대기 정보 삭제 | 같은 조건의 삭제 |
+| `AuthSessionCleanup.deleteExpired` | 기한이 지난 세션 삭제 | 같은 조건의 삭제 |
+| `EventBacklogMetrics.refresh` | 미완료 이벤트 수를 지표로 읽기 | 읽기만 하고 지표는 서버마다 따로 |
+| `EventPublicationCleanup.deleteExpired` | 보관 기간이 지난 완료 이벤트 기록 삭제 | 같은 조건의 삭제(ARCH-EVT-12) |
+| `EventRetry.scheduled` | 미완료 이벤트 다시 보내기 | `JobLocks` 잠금을 잡은 서버 하나만(ARCH-EVT-12) |
+| `IdempotencyKeyCleanup.scheduled` | 기한이 지난 중복 방지 키 삭제 | 같은 조건의 삭제 |
+| `SlidingWindowRateLimits.purgeStale` | 지난 요청 제한 기록을 메모리에서 비우기 | 서버 메모리만 다룬다 |
+| `GuestExpiry.scheduled` | 기한이 지난 손님 멤버십 만료 | 조직 행을 잠그고 상태를 다시 읽어 한 번만 처리 |
+
+### 1.6 릴리스 전 점검
+
+[architecture/security.md](../architecture/security.md) §15.2 점검의 v0.1 결과다.
+
+| 점검 | 결과 |
+| --- | --- |
+| §15.1 v0.1 테스트가 CI에서 통과 | §1.1의 모든 ID가 테스트에 있고 `NOT_YET`은 비었다. CI 세 DB 통과 |
+| 엔드포인트·구독·정해진 때 작업의 권한 선언 | 엔드포인트는 `AccessDeclarationTest`가 확인한다. v0.1에는 모듈 구독이 없다. 정해진 때 작업은 §1.5 |
+| 요청 DTO 문자열의 길이 상한 | `RequestLengthLimitTest`. 점검에서 찾은 `@Valid` 누락은 #91에서 고쳤다 |
+| 의존성의 이유·유지 상태·취약점 | 목록과 이유는 [docs/ai/backend.md](../ai/backend.md) §1. 판은 Spring Boot 4.1.2가 관리한다. Dependabot 알림 0건(2026-11-30) |
+| 비밀값이 코드·설정·로그에 없음 | 전체 이력(커밋 176개)에서 키·토큰 모양을 찾았다. 걸린 3곳은 테스트용 가짜 값이다. `.env`는 올라간 적이 없고 `.env.example`의 비밀값 칸은 늘 비어 있었다. 로그는 `LogMaskingTest` |
+| 보안 검토(`/security-review`) | v0.1 전체 코드를 인증·세션, 권한·격리, 가입 흐름, 입력·오류·노출의 네 영역으로 검토했다. 보고 기준을 넘는 취약점은 없었다. 찾은 정합성 버그(조직에서 정지된 팀 관리자의 초대 링크)는 #89에서 고쳤다 |
+| 규칙을 바꿨으면 연결된 테스트도 바꿈 | v0.1에서 바꾼 SEC 규칙(SEC-INPUT-01, SEC-AUTHZ-14)은 `RequestLengthLimitTest`, `ScheduledJobsTest`로 확인한다 |
+
+보안 검토에서 고치지 않고 남긴 낮은 위험은 아래와 같다. 다음 단계에서 다시 본다.
+
+- CSRF 쿠키(`XSRF-TOKEN`)에 `__Host-` 접두어가 없다.
+- ID 토큰에 `auth_time`이 없으면 지금 시각을 최근 인증 시각으로 쓴다.
+- 가입 동의 직후 한 시간은 최근 인증으로 본다.
+- 조직 활동 기록 커서는 필터를 바꿔 다시 써도 거부하지 않는다.
