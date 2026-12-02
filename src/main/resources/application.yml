@@ -86,6 +86,8 @@ reberu:
     min-version: ${APP_MIN_VERSION:0.0.0}
   audit:
     retention: ${ACTIVITY_LOG_RETENTION:365d}
+  calendar:
+    max-holidays-per-year: 100
   cursor:
     signing-key: ${CURSOR_SIGNING_KEY}
   events:

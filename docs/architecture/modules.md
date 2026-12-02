@@ -1,7 +1,7 @@
 # 모듈 구조
 
-> 버전: v0.9.0\
-> 수정일: 2026-11-27
+> 버전: v0.10.0\
+> 수정일: 2026-12-02
 
 백엔드 코드를 core, 고정 기능, 모듈로 나누는 경계와 의존 방향, 모듈 사이의 소통 방식, 모듈 계약, 경계 검증을 정한다. 기능 구성은 [product/overview.md](../product/overview.md) §5, 모듈 활성화 규칙은 [architecture/tenancy.md](tenancy.md) §13, 결정의 근거는 [ADR-0002](../adr/0002-core-and-modules.md), [ADR-0014](../adr/0014-module-architecture.md), [ADR-0016](../adr/0016-spring-modulith-events.md)을 따른다. 요구사항 ID 접두어는 `ARCH`다.
 
@@ -199,6 +199,7 @@ sequenceDiagram
 | `AccountWithdrawn` | core.account | core.auth(그 계정의 세션 모두 끊기, TEN-WD-08) |
 | `TeamModuleChanged`, `OrgModuleChanged` | core.module | realtime, 해당 모듈 |
 | `WorkdayStarted` | core.calendar (팀마다 조직 시간대 근무일 시작) | briefing(모닝 브리핑), attendance(없음), certificate |
+| `HolidaysChanged` | core.calendar (휴일 넣기·빼기, 조직과 날짜) | attendance(그 날짜부터 연속 출석 다시 계산, [domain/rules.md](../domain/rules.md) §5.3) |
 
 - 이벤트 이름은 과거형 레코드 타입이다. 실시간 이벤트 이름(`task.changed` 등)과는 따로 둔다. 실시간 이름은 화면과의 약속이고, 도메인 이벤트는 서버 안의 약속이다.
 

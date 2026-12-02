@@ -86,7 +86,9 @@ class AuthorizationMatrixTest {
                 "PATCH /api/orgs/{orgId}/job-types/{jobTypeId}", "POST /api/orgs/{orgId}/job-types/{jobTypeId}/hide",
                 "POST /api/orgs/{orgId}/job-types/{jobTypeId}/unhide", "GET /api/orgs/{orgId}/modules",
                 "GET /api/orgs/{orgId}/modules/{moduleKey}/impact", "PUT /api/orgs/{orgId}/modules/{moduleKey}/allowed",
-                "PUT /api/orgs/{orgId}/modules/{moduleKey}/enabled");
+                "PUT /api/orgs/{orgId}/modules/{moduleKey}/enabled", "GET /api/orgs/{orgId}/holidays",
+                "POST /api/orgs/{orgId}/holidays", "PATCH /api/orgs/{orgId}/holidays/{holidayId}",
+                "DELETE /api/orgs/{orgId}/holidays/{holidayId}");
         row("팀 만들기·보관·복원", "POST /api/orgs/{orgId}/teams", "POST /api/orgs/{orgId}/teams/{teamId}/archive",
                 "POST /api/orgs/{orgId}/teams/{teamId}/restore");
         row("조직 관리자 지정·해제", "POST /api/orgs/{orgId}/members/{accountId}/grant-org-admin",

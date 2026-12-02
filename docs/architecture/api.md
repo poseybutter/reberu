@@ -1,14 +1,14 @@
 # API 목록
 
-> 버전: v0.25.0\
-> 수정일: 2026-11-26
+> 버전: v0.26.0\
+> 수정일: 2026-12-02
 
 브라우저가 부르는 REST API의 주소 체계, 공통 형식, v0.1 API 목록을 정한다. 권한 규칙은 [architecture/tenancy.md](tenancy.md) §9·§10, 보안 요구사항은 [architecture/security.md](security.md), 화면은 [product/screens.md](../product/screens.md), 엔티티는 [domain/model.md](../domain/model.md)를 따른다. 실시간 채널은 [architecture/realtime.md](realtime.md)가 맡는다. 요구사항 ID 접두어는 `API`다.
 
 ## 1. 범위
 
-- 다룬다: 주소 체계, 요청·응답 형식, 오류, 페이지, 동시성, 중복 요청, v0.1 API 목록(로그인, 계정, 가입, 조직·팀 관리, 모듈 켜고 끄기, 활동 기록, 운영자).
-- 다루지 않는다: 필드 하나하나의 검증 규칙(요청 DTO와 [architecture/security.md](security.md) §12.1), 실시간 메시지, v0.2 이후 API(§10에 자리만 둔다).
+- 다룬다: 주소 체계, 요청·응답 형식, 오류, 페이지, 동시성, 중복 요청, v0.1 API 목록(로그인, 계정, 가입, 조직·팀 관리, 모듈 켜고 끄기, 활동 기록, 운영자), 만든 v0.2 API(휴일 달력).
+- 다루지 않는다: 필드 하나하나의 검증 규칙(요청 DTO와 [architecture/security.md](security.md) §12.1), 실시간 메시지, 아직 만들지 않은 v0.2 이후 API(§10에 자리만 둔다).
 
 ## 2. 주소 체계
 
@@ -233,11 +233,15 @@
 | `GET` | `/api/orgs/{orgId}/modules/{moduleKey}/impact` | 허용을 거두거나 끌 때 영향: `affectedTeamCount`(`TEAM`만, 꺼질 팀 수), `cascade`(함께 꺼질 모듈) | 조직 관리자 | TEN-MOD-04 확인 화면, 설치되지 않은 key `404` |
 | `PUT` | `/api/orgs/{orgId}/modules/{moduleKey}/allowed` | `TEAM` 모듈 허용·거두기. 본문 `allowed`(필수) | 조직 관리자 🔒 | `204`, 같은 상태 `409 ALREADY_PROCESSED`, 설치되지 않았거나 `ORG` 모듈 `404`, TEN-MOD-03·09 |
 | `PUT` | `/api/orgs/{orgId}/modules/{moduleKey}/enabled` | `ORG` 모듈 켜기·끄기. 본문 `enabled`(필수) | 조직 관리자 🔒 | `204`, 같은 상태 `409 ALREADY_PROCESSED`, 필요한 모듈이 꺼져 있으면 `400`(`enabled`), 설치되지 않았거나 `TEAM` 모듈 `404`, TEN-MOD-04·10 |
+| `GET` | `/api/orgs/{orgId}/holidays` | 휴일 달력(v0.2). 쿼리 `year`(필수, 2000~2100). 그해 휴일을 날짜순으로: `id`, `day`, `name`, `createdByName`, `version` | 조직 관리자 | F8, 연도 없음·범위 밖 `400` |
+| `POST` | `/api/orgs/{orgId}/holidays` | 휴일 넣기. 본문 `day`, `name`. 응답 `{ holidayId }`(RULE-WD-06·07·09) | 조직 관리자 | `201`, `Idempotency-Key`, 같은 날짜 `400`(`day` `DUPLICATE`), 한 해 상한 `409 LIMIT_EXCEEDED`, 보관 조직 `409 READ_ONLY` |
+| `PATCH` | `/api/orgs/{orgId}/holidays/{holidayId}` | 휴일 이름 고치기. 본문 `version`, `name`. 고친 휴일을 돌려준다(RULE-WD-08) | 조직 관리자 | `version` 필수, 어긋나면 `409 VERSION_CONFLICT` |
+| `DELETE` | `/api/orgs/{orgId}/holidays/{holidayId}` | 휴일 빼기(RULE-WD-09) | 조직 관리자 | `204`, 없으면 `404` |
 | `GET` | `/api/orgs/{orgId}/activity` | 조직 활동 기록(조직과 모든 팀, TEN-LOG-06). 쿼리 `from`, `to`(ISO 시각), `actorId`, `action`, `teamId`. 항목마다 `id`, `occurredAt`, `teamId`, `teamName`, `actorId`, `actorName`, `action`, `targetType`, `targetId`, `targetName`, `beforeValue`, `afterValue`. 최신부터, 커서 페이지(§3.3) | 조직 관리자 | F6 |
 
 | ID | 요구사항 | 수준 |
 | --- | --- | --- |
-| API-OADM-01 | 경로의 `accountId`, `teamId`, `invitationId`, `jobTypeId`는 늘 경로의 `orgId`와 함께 찾는다. 다른 조직의 것이면 `404 NOT_FOUND`다(TEN-ISO-02) | 필수 |
+| API-OADM-01 | 경로의 `accountId`, `teamId`, `invitationId`, `jobTypeId`, `holidayId`는 늘 경로의 `orgId`와 함께 찾는다. 다른 조직의 것이면 `404 NOT_FOUND`다(TEN-ISO-02) | 필수 |
 | API-OADM-02 | 조직 관리자가 팀 API(§9)를 팀 멤버십 없이 부르면 그 열람을 조직 활동 기록에 남긴다(TEN-PERM-04). 한 사람이 같은 팀을 연속으로 열면 1시간에 한 번만 남긴다(TEN-PERM-05) | 필수 |
 | API-OADM-03 | 설정 응답과 목록 응답에 토큰 해시, 세션 정보, 웹훅 주소 원문을 담지 않는다(TEN-LOG-03) | 필수 |
 
@@ -285,7 +289,7 @@ v0.2 이후 API는 그 단계를 시작할 때 이 문서에 더한다. 주소�
 
 | 단계 | 자리 |
 | --- | --- |
-| v0.2 | `/api/teams/{teamId}/projects`, `/tasks`, `/todos`, `/attendance`, `/progress`, `/api/orgs/{orgId}/holidays` |
+| v0.2 | `/api/teams/{teamId}/projects`, `/tasks`, `/todos`, `/attendance`, `/progress` (휴일 달력은 §8) |
 | v0.3 | `/api/teams/{teamId}/notifications`, `/reports`, `/api/me/notification-prefs`, 실시간 연결 주소([architecture/realtime.md](realtime.md)), 모듈 `praise`·`outbound` |
 | v0.4 이후 | 모듈 API(§11) |
 

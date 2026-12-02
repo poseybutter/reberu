@@ -2,6 +2,7 @@ package reberu.core.tenancy.service;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.ZoneId;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.ApplicationEventPublisher;
@@ -18,6 +19,7 @@ import reberu.core.support.RateLimits;
 import reberu.core.tenancy.Deployment;
 import reberu.core.tenancy.DeploymentMode;
 import reberu.core.tenancy.OrgBootstrap;
+import reberu.core.tenancy.OrgTimeZones;
 import reberu.core.tenancy.repository.InvitationRepository;
 import reberu.core.tenancy.repository.InviteLinkRepository;
 import reberu.core.tenancy.repository.JobTypeRepository;
@@ -78,6 +80,15 @@ class TenancyConfiguration {
     @Bean
     MembershipDirectory membershipDirectory(JdbcClient jdbc) {
         return new JdbcMembershipDirectory(jdbc);
+    }
+
+    @Bean
+    OrgTimeZones orgTimeZones(JdbcClient jdbc) {
+        return orgId -> jdbc.sql("SELECT time_zone FROM organization WHERE id = :org")
+                .param("org", orgId.toString())
+                .query(String.class)
+                .optional()
+                .map(ZoneId::of);
     }
 
     @Bean
