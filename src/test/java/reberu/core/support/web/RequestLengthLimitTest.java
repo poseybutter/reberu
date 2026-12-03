@@ -44,6 +44,8 @@ class RequestLengthLimitTest {
             "TeamSettingsRequests.UpdateSettings.noticeTitles[]",
             "reberu.core.tenancy.TeamSettingsTest.validatesSettings",
             "SuspendOrgRequest.reason", "reberu.core.tenancy.OperatorTest.rejectsBadTargetsAndReasons",
+            "HolidayRequests.Create.name", "reberu.core.calendar.HolidayTest.validatesHoliday",
+            "HolidayRequests.Rename.name", "reberu.core.calendar.HolidayTest.renamesHoliday",
             "InviteLinkRedeemController.RedeemRequest.token",
             "reberu.core.tenancy.InviteLinkRedeemTest.everyFailureLooksTheSame");
 
