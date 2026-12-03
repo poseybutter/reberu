@@ -2,9 +2,13 @@ package reberu.core.tenancy.service;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -13,9 +17,11 @@ import reberu.core.access.MembershipDirectory;
 class JdbcMembershipDirectory implements MembershipDirectory {
 
     private final JdbcClient jdbc;
+    private final Clock clock;
 
-    JdbcMembershipDirectory(JdbcClient jdbc) {
+    JdbcMembershipDirectory(JdbcClient jdbc, Clock clock) {
         this.jdbc = jdbc;
+        this.clock = clock;
     }
 
     @Override
@@ -55,6 +61,31 @@ class JdbcMembershipDirectory implements MembershipDirectory {
                     return new TeamView(UUID.fromString(rs.getString("team_id")), status, orgView(rs), member);
                 })
                 .optional();
+    }
+
+    @Override
+    public Map<UUID, Role> activeTeamMembers(UUID teamId, Collection<UUID> accountIds) {
+        if (accountIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, Role> members = new HashMap<>();
+        jdbc.sql("""
+                        SELECT tm.account_id, tm.role
+                        FROM team_membership tm
+                        JOIN team t ON t.id = tm.team_id
+                        JOIN org_membership m ON m.org_id = t.org_id AND m.account_id = tm.account_id
+                        WHERE tm.team_id = :team AND tm.account_id IN (:accounts)
+                          AND tm.state = 'ACTIVE' AND m.state = 'ACTIVE'
+                          AND (tm.expires_at IS NULL OR tm.expires_at > :now)
+                          AND (m.expires_at IS NULL OR m.expires_at > :now)
+                        """)
+                .param("team", teamId.toString())
+                .param("accounts", accountIds.stream().map(UUID::toString).distinct().toList())
+                .param("now", LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC))
+                .query((rs, rowNum) -> members.put(UUID.fromString(rs.getString("account_id")),
+                        Role.valueOf(rs.getString("role"))))
+                .list();
+        return members;
     }
 
     private static OrgView orgView(ResultSet rs) throws SQLException {

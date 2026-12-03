@@ -1,7 +1,7 @@
 # 보안 설계
 
-> 버전: v0.16.0\
-> 수정일: 2026-11-30
+> 버전: v0.17.0\
+> 수정일: 2026-12-03
 
 reberu의 보안 요구사항과 검증 기준을 정한다. 요구사항 ID 접두어는 `SEC`다. 테넌시·멤버십 규칙은 [architecture/tenancy.md](tenancy.md), 실시간 채널 규칙은 [architecture/realtime.md](realtime.md)를 따른다.
 
@@ -339,6 +339,9 @@ flowchart TD
 | --- | --- |
 | 표시 이름 | 30자 |
 | 조직 이름 / 팀 이름 | 40자 |
+| 프로젝트 이름 / 휴일 이름 | 40자 |
+| 프로젝트 설명 | 1,000자 |
+| 추가 항목 값 | 2,000자 |
 | 한 줄 소개 | 100자 |
 | 업무 제목 | 200자 |
 | 업무 설명(정리 후) | 20,000자 |
@@ -365,11 +368,11 @@ flowchart TD
 | 403 | `CSRF_INVALID` | 상태를 바꾸는 요청에 CSRF 토큰이 없거나 틀림 | SEC-SESS-09 |
 | 403 | `FORBIDDEN_ACTION` | 볼 수 있는 자원에 허용되지 않은 행동 | §9.2 |
 | 404 | `NOT_FOUND` | 없음, 다른 조직·팀, 꺼진 모듈, 볼 권한 없음 (모두 같게) | SEC-AUTHZ-05, [architecture/tenancy.md](tenancy.md) §10 |
-| 409 | `READ_ONLY` | 보관된 팀·조직에 쓰기 | [architecture/tenancy.md](tenancy.md) §10 |
-| 409 | `VERSION_CONFLICT` | 요청의 버전이 저장된 버전과 다름 (업무, 리포트 공지 칸) | [domain/rules.md](../domain/rules.md) RULE-TASK-05 |
+| 409 | `READ_ONLY` | 보관된 팀·조직에 쓰기, 보관된 프로젝트 고치기 | [architecture/tenancy.md](tenancy.md) §10, [domain/rules.md](../domain/rules.md) RULE-PRJ-07 |
+| 409 | `VERSION_CONFLICT` | 요청의 버전이 저장된 버전과 다름 (업무, 프로젝트, 리포트 공지 칸) | [domain/rules.md](../domain/rules.md) RULE-TASK-05·RULE-PRJ-06 |
 | 409 | `REPORT_LOCKED` | 편집 마감이 지난 리포트 공지 칸 쓰기 | [domain/rules.md](../domain/rules.md) RULE-RPT-05 |
 | 409 | `LIMIT_EXCEEDED` | 개수 상한 초과 (계정당 조직 수 등) | [architecture/tenancy.md](tenancy.md) §8.1 |
-| 409 | `ALREADY_PROCESSED` | 이미 처리된 승인·거절·취소·수락, 토큰 응답의 중복 요청 | [architecture/api.md](api.md) API-CON-02·05 |
+| 409 | `ALREADY_PROCESSED` | 이미 처리된 승인·거절·취소·수락, 토큰 응답의 중복 요청, 이미 그 상태인 프로젝트 보관·복원 | [architecture/api.md](api.md) API-CON-02·05, [domain/rules.md](../domain/rules.md) RULE-PRJ-07 |
 | 409 | `LAST_ADMIN_REQUIRED` | 마지막 조직·팀 관리자를 없애는 변경 | TEN-INV-20 |
 | 409 | `REQUEST_COOLDOWN` | 거절 뒤 7일 안의 가입 재요청 | TEN-REQ-02 |
 | 413 | `PAYLOAD_TOO_LARGE` | 요청 본문 상한 초과 | SEC-INPUT-03 |

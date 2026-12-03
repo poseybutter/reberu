@@ -20,6 +20,8 @@ import reberu.core.tenancy.Deployment;
 import reberu.core.tenancy.DeploymentMode;
 import reberu.core.tenancy.OrgBootstrap;
 import reberu.core.tenancy.OrgTimeZones;
+import reberu.core.tenancy.TeamFields;
+import reberu.core.tenancy.TeamLocks;
 import reberu.core.tenancy.repository.InvitationRepository;
 import reberu.core.tenancy.repository.InviteLinkRepository;
 import reberu.core.tenancy.repository.JobTypeRepository;
@@ -79,7 +81,21 @@ class TenancyConfiguration {
 
     @Bean
     MembershipDirectory membershipDirectory(JdbcClient jdbc) {
-        return new JdbcMembershipDirectory(jdbc);
+        return new JdbcMembershipDirectory(jdbc, Clock.systemUTC());
+    }
+
+    @Bean
+    TeamLocks teamLocks(StateLocks locks) {
+        return locks::activeTeam;
+    }
+
+    @Bean
+    TeamFields teamFields(TeamCustomFieldRepository fields) {
+        return (teamId, target) -> fields.findByTeamId(teamId).stream()
+                .filter(field -> field.target().name().equals(target.name()))
+                .map(field -> new TeamFields.CustomField(field.id(), field.label(),
+                        TeamFields.Kind.valueOf(field.kind().name()), field.required(), field.hidden()))
+                .toList();
     }
 
     @Bean

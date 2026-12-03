@@ -1,13 +1,13 @@
 # API 목록
 
-> 버전: v0.26.0\
-> 수정일: 2026-12-02
+> 버전: v0.27.0\
+> 수정일: 2026-12-03
 
 브라우저가 부르는 REST API의 주소 체계, 공통 형식, v0.1 API 목록을 정한다. 권한 규칙은 [architecture/tenancy.md](tenancy.md) §9·§10, 보안 요구사항은 [architecture/security.md](security.md), 화면은 [product/screens.md](../product/screens.md), 엔티티는 [domain/model.md](../domain/model.md)를 따른다. 실시간 채널은 [architecture/realtime.md](realtime.md)가 맡는다. 요구사항 ID 접두어는 `API`다.
 
 ## 1. 범위
 
-- 다룬다: 주소 체계, 요청·응답 형식, 오류, 페이지, 동시성, 중복 요청, v0.1 API 목록(로그인, 계정, 가입, 조직·팀 관리, 모듈 켜고 끄기, 활동 기록, 운영자), 만든 v0.2 API(휴일 달력).
+- 다룬다: 주소 체계, 요청·응답 형식, 오류, 페이지, 동시성, 중복 요청, v0.1 API 목록(로그인, 계정, 가입, 조직·팀 관리, 모듈 켜고 끄기, 활동 기록, 운영자), 만든 v0.2 API(휴일 달력, 프로젝트).
 - 다루지 않는다: 필드 하나하나의 검증 규칙(요청 DTO와 [architecture/security.md](security.md) §12.1), 실시간 메시지, 아직 만들지 않은 v0.2 이후 API(§10에 자리만 둔다).
 
 ## 2. 주소 체계
@@ -276,12 +276,17 @@
 | `GET` | `/api/teams/{teamId}/modules/{moduleKey}/impact` | `cascade`(끌 때 함께 꺼질 모듈), `requiredFirst`(켤 때 먼저 켜야 할 모듈) | 팀 관리자 | 설치되지 않았거나 허용되지 않은 key `404` |
 | `PUT` | `/api/teams/{teamId}/modules/{moduleKey}/enabled` | 켜기·끄기. 본문 `enabled`(필수), `confirmCascade`(함께 꺼지는 모듈이 있으면 참이어야 함) | 팀 관리자 | `204`, 같은 상태 `409 ALREADY_PROCESSED`, 필요한 모듈이 꺼져 있으면 `400`(`enabled`), 함께 꺼질 모듈이 있는데 확인이 없으면 `400`(`confirmCascade`), 설치되지 않았거나 허용되지 않은 key `404`, TEN-MOD-04·05·10 |
 | `GET` | `/api/teams/{teamId}/activity` | 팀 활동 기록(TEN-TMEM-07). 쿼리 `from`, `to`, `actorId`, `action`. 항목마다 `id`, `occurredAt`, `actorId`, `actorName`, `action`, `targetType`, `targetId`, `targetName`, `beforeValue`, `afterValue`. 최신부터, 커서 페이지 | 팀 관리자 | E5 |
+| `GET` | `/api/teams/{teamId}/projects` | 프로젝트 목록(v0.2). 쿼리 `state`(기본 `ACTIVE`, `ARCHIVED`), `q`(이름에 든 글, 40자까지), `mine`(내가 멤버인 것만). 항목마다 `id`, `name`, `leadId`, `leadName`, `memberCount`, `state`, `version`. 최신부터, 커서 페이지(§3.3) | 팀 멤버 | C9. 업무 수는 업무 단계에서 더한다 |
+| `GET` | `/api/teams/{teamId}/projects/{projectId}` | 프로젝트 상세: `id`, `name`, `description`, `leadId`, `leadName`, `members`(`accountId`, `displayName`, 이름순), `startDate`, `endDate`, `fields`(숨기지 않은 프로젝트 추가 항목의 `fieldId`, `value`), `state`, `version` | 팀 멤버 | C10 |
+| `POST` | `/api/teams/{teamId}/projects` | 프로젝트 만들기. 본문 `name`, `description`, `leadId`, `memberIds`, `startDate`, `endDate`, `fields`(`fieldId`, `value`). 응답 `{ projectId }`(RULE-PRJ-01~05) | 팀 관리자 | `201`, `Idempotency-Key`, 같은 팀 활동 멤버가 아닌 대표 담당자·멤버 `404` |
+| `PATCH` | `/api/teams/{teamId}/projects/{projectId}` | 프로젝트 고치기. 본문은 `version`과 만들기의 칸이고, 보낸 본문으로 통째로 바꾼다(RULE-PRJ-06). 고친 상세를 돌려준다 | 팀 관리자 | `version` 필수, 어긋나면 `409 VERSION_CONFLICT`, 보관된 프로젝트 `409 READ_ONLY` |
+| `POST` | `/api/teams/{teamId}/projects/{projectId}/archive`, `/restore` | 프로젝트 보관·복원(RULE-PRJ-07) | 팀 관리자 | `204`, 이미 그 상태면 `409 ALREADY_PROCESSED` |
 
 | ID | 요구사항 | 수준 |
 | --- | --- | --- |
 | API-TADM-01 | 팀 API는 [architecture/tenancy.md](tenancy.md) §10의 순서로만 판정한다. 1~8단계 실패는 같은 `404`, 쓰기인데 보관 상태면 `409 READ_ONLY`, 볼 수 있는데 권한이 없으면 `403 FORBIDDEN_ACTION`이다 | 필수 |
 | API-TADM-02 | 팀원·읽기 전용이 관리 API(§9 표에서 권한이 팀 관리자인 것)를 부르면 `403 FORBIDDEN_ACTION`이다. 팀을 볼 수 있는 사용자이므로 `404`로 숨기지 않는다(TEN-CTX-07, [architecture/security.md](security.md) §9.2 H단계) | 필수 |
-| API-TADM-03 | 경로의 `accountId`, `linkId`, `invitationId`, `labelId`, `fieldId`는 늘 경로의 `teamId`와 함께 찾는다(TEN-ISO-02) | 필수 |
+| API-TADM-03 | 경로의 `accountId`, `linkId`, `invitationId`, `labelId`, `fieldId`, `projectId`는 늘 경로의 `teamId`와 함께 찾는다(TEN-ISO-02) | 필수 |
 
 ## 10. 이후 단계의 자리
 
@@ -289,7 +294,7 @@ v0.2 이후 API는 그 단계를 시작할 때 이 문서에 더한다. 주소�
 
 | 단계 | 자리 |
 | --- | --- |
-| v0.2 | `/api/teams/{teamId}/projects`, `/tasks`, `/todos`, `/attendance`, `/progress` (휴일 달력은 §8) |
+| v0.2 | `/api/teams/{teamId}/tasks`, `/todos`, `/attendance`, `/progress` (휴일 달력은 §8, 프로젝트는 §9) |
 | v0.3 | `/api/teams/{teamId}/notifications`, `/reports`, `/api/me/notification-prefs`, 실시간 연결 주소([architecture/realtime.md](realtime.md)), 모듈 `praise`·`outbound` |
 | v0.4 이후 | 모듈 API(§11) |
 
