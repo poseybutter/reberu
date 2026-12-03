@@ -58,7 +58,9 @@ import tools.jackson.databind.json.JsonMapper;
 class AuthorizationMatrixTest {
 
     private static final Path TENANCY_DOC = Path.of("docs/architecture/tenancy.md");
-    private static final String STAGE = "v0.1";
+    private static final List<String> STAGES = List.of("v0.1", "v0.2");
+    private static final Set<String> NOT_BUILT = Set.of("업무 만들기", "업무 고치기·지우기·상태 바꾸기",
+            "오늘의 할 일, 출석, 현재 상태");
     private static final String PROBE = "X-Matrix-Probe";
     private static final String PASSED = "X-Matrix-Passed";
     private static final UUID OPERATOR = UUID.fromString("00000000-0000-7000-8000-00000000a001");
@@ -129,7 +131,12 @@ class AuthorizationMatrixTest {
                 "PUT /api/teams/{teamId}/modules/{moduleKey}/enabled");
         row("팀 활동 기록 보기", "GET /api/teams/{teamId}/activity");
         row("팀 데이터 보기", "GET /api/teams/{teamId}", "GET /api/teams/{teamId}/members",
-                "GET /api/teams/{teamId}/labels", "GET /api/teams/{teamId}/custom-fields");
+                "GET /api/teams/{teamId}/labels", "GET /api/teams/{teamId}/custom-fields",
+                "GET /api/teams/{teamId}/projects", "GET /api/teams/{teamId}/projects/{projectId}");
+        row("프로젝트 만들기·고치기·보관", "POST /api/teams/{teamId}/projects",
+                "PATCH /api/teams/{teamId}/projects/{projectId}",
+                "POST /api/teams/{teamId}/projects/{projectId}/archive",
+                "POST /api/teams/{teamId}/projects/{projectId}/restore");
         row("공개 팀 가입 요청", "POST /api/orgs/{orgId}/teams/{teamId}/join");
         ROWS.put(LEAVE, LEAVE_ENDPOINTS);
     }
@@ -170,7 +177,7 @@ class AuthorizationMatrixTest {
     }
 
     @Test
-    @DisplayName("T-AUTHZ-MATRIX·TEN-PERM-02: tenancy.md §9.2 v0.1 행의 모든 칸을 역할별로 확인, 허용은 권한 판정 통과·불가는 403(볼 수 없는 대상은 404)")
+    @DisplayName("T-AUTHZ-MATRIX·TEN-PERM-02: tenancy.md §9.2 만든 단계 행의 모든 칸을 역할별로 확인, 허용은 권한 판정 통과·불가는 403(볼 수 없는 대상은 404)")
     void everyCellIsEnforced() throws Exception {
         List<String> failures = new ArrayList<>();
         int checked = 0;
@@ -236,7 +243,7 @@ class AuthorizationMatrixTest {
         assertThat(scoped).hasSizeGreaterThan(60);
         assertThat(unmapped).as("§9.2의 어느 행에도 없는 엔드포인트").isEmpty();
         assertThat(unknown).as("서버에 없는 엔드포인트").isEmpty();
-        assertThat(ROWS.keySet()).as("§9.2의 v0.1 행과 테스트가 연결한 행").containsExactlyInAnyOrderElementsOf(stageActions);
+        assertThat(ROWS.keySet()).as("§9.2의 만든 단계 행과 테스트가 연결한 행").containsExactlyInAnyOrderElementsOf(stageActions);
     }
 
     private String outcome(Probe probe, UUID actor) throws Exception {
@@ -278,6 +285,7 @@ class AuthorizationMatrixTest {
 
     private static List<TableRow> stageRows() throws IOException {
         List<TableRow> rows = new ArrayList<>();
+        Set<String> skipped = new TreeSet<>();
         boolean inSection = false;
         for (String line : Files.readAllLines(TENANCY_DOC, StandardCharsets.UTF_8)) {
             if (line.startsWith("### ")) {
@@ -292,15 +300,21 @@ class AuthorizationMatrixTest {
                 continue;
             }
             String stage = cells[7].trim();
-            if (stage.equals(STAGE) || stage.startsWith(STAGE + " ")) {
+            String action = cells[1].trim();
+            if (NOT_BUILT.contains(action)) {
+                skipped.add(action);
+                continue;
+            }
+            if (STAGES.stream().anyMatch(built -> stage.equals(built) || stage.startsWith(built + " "))) {
                 List<String> roles = new ArrayList<>();
                 for (int i = 2; i <= 6; i++) {
                     roles.add(cells[i].trim());
                 }
-                rows.add(new TableRow(cells[1].trim(), roles));
+                rows.add(new TableRow(action, roles));
             }
         }
-        assertThat(rows).as("tenancy.md §9.2 v0.1 행").hasSizeGreaterThan(15);
+        assertThat(rows).as("tenancy.md §9.2 만든 단계 행").hasSizeGreaterThan(15);
+        assertThat(skipped).as("아직 만들지 않은 행이 §9.2에 있음").containsExactlyInAnyOrderElementsOf(NOT_BUILT);
         return rows;
     }
 

@@ -35,19 +35,26 @@ import reberu.TestcontainersConfiguration;
 @Import(TestcontainersConfiguration.class)
 class RequestLengthLimitTest {
 
-    private static final Map<String, String> SERVICE_CHECKED = Map.of(
-            "InvitationRequests.CreateForOrg.emails[]", "reberu.core.tenancy.InvitationTest.rejectsInvalidInput",
-            "InvitationRequests.CreateForTeam.emails[]", "reberu.core.tenancy.InvitationTest.rejectsInvalidInput",
-            "JobTypeRequests.Defaults.modules[]", "reberu.core.tenancy.JobTypeTest.validatesDefaults",
-            "JobTypeRequests.Defaults.taskLabels[]", "reberu.core.tenancy.JobTypeTest.validatesDefaults",
-            "JobTypeRequests.Defaults.noticeTitles[]", "reberu.core.tenancy.JobTypeTest.validatesDefaults",
-            "TeamSettingsRequests.UpdateSettings.noticeTitles[]",
-            "reberu.core.tenancy.TeamSettingsTest.validatesSettings",
-            "SuspendOrgRequest.reason", "reberu.core.tenancy.OperatorTest.rejectsBadTargetsAndReasons",
-            "HolidayRequests.Create.name", "reberu.core.calendar.HolidayTest.validatesHoliday",
-            "HolidayRequests.Rename.name", "reberu.core.calendar.HolidayTest.renamesHoliday",
-            "InviteLinkRedeemController.RedeemRequest.token",
-            "reberu.core.tenancy.InviteLinkRedeemTest.everyFailureLooksTheSame");
+    private static final Map<String, String> SERVICE_CHECKED = Map.ofEntries(
+            Map.entry("InvitationRequests.CreateForOrg.emails[]",
+                    "reberu.core.tenancy.InvitationTest.rejectsInvalidInput"),
+            Map.entry("InvitationRequests.CreateForTeam.emails[]",
+                    "reberu.core.tenancy.InvitationTest.rejectsInvalidInput"),
+            Map.entry("JobTypeRequests.Defaults.modules[]", "reberu.core.tenancy.JobTypeTest.validatesDefaults"),
+            Map.entry("JobTypeRequests.Defaults.taskLabels[]", "reberu.core.tenancy.JobTypeTest.validatesDefaults"),
+            Map.entry("JobTypeRequests.Defaults.noticeTitles[]", "reberu.core.tenancy.JobTypeTest.validatesDefaults"),
+            Map.entry("TeamSettingsRequests.UpdateSettings.noticeTitles[]",
+                    "reberu.core.tenancy.TeamSettingsTest.validatesSettings"),
+            Map.entry("SuspendOrgRequest.reason", "reberu.core.tenancy.OperatorTest.rejectsBadTargetsAndReasons"),
+            Map.entry("HolidayRequests.Create.name", "reberu.core.calendar.HolidayTest.validatesHoliday"),
+            Map.entry("HolidayRequests.Rename.name", "reberu.core.calendar.HolidayTest.renamesHoliday"),
+            Map.entry("ProjectRequests.Create.name", "reberu.project.ProjectTest.validatesProject"),
+            Map.entry("ProjectRequests.Create.description", "reberu.project.ProjectTest.validatesProject"),
+            Map.entry("ProjectRequests.Update.name", "reberu.project.ProjectTest.updatesProject"),
+            Map.entry("ProjectRequests.Update.description", "reberu.project.ProjectTest.updatesProject"),
+            Map.entry("ProjectRequests.FieldValue.value", "reberu.project.ProjectTest.validatesFieldValues"),
+            Map.entry("InviteLinkRedeemController.RedeemRequest.token",
+                    "reberu.core.tenancy.InviteLinkRedeemTest.everyFailureLooksTheSame"));
 
     @Autowired
     @Qualifier("requestMappingHandlerMapping")

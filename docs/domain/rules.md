@@ -1,9 +1,9 @@
 # 도메인 규칙
 
-> 버전: v0.3.0\
-> 수정일: 2026-12-02
+> 버전: v0.4.0\
+> 수정일: 2026-12-03
 
-업무, 오늘의 할 일, 근무일과 출석, EXP·레벨·시즌, 업적, 알림 생성, 휴식, 리포트의 계산 규칙을 정한다. 누가 할 수 있는지는 [architecture/tenancy.md](../architecture/tenancy.md)의 권한 표가, 화면 동작은 [product/screens.md](../product/screens.md)가 정한다. 각 규칙이 들어가는 단계는 [product/overview.md](../product/overview.md)가 정한다.
+업무와 프로젝트, 오늘의 할 일, 근무일과 출석, EXP·레벨·시즌, 업적, 알림 생성, 휴식, 리포트의 계산 규칙을 정한다. 누가 할 수 있는지는 [architecture/tenancy.md](../architecture/tenancy.md)의 권한 표가, 화면 동작은 [product/screens.md](../product/screens.md)가 정한다. 각 규칙이 들어가는 단계는 [product/overview.md](../product/overview.md)가 정한다.
 
 ## 1. 공통
 
@@ -74,6 +74,19 @@ stateDiagram-v2
 | RULE-TASK-08 | 같은 상태로 바꾸는 요청은 아무것도 바꾸지 않고 성공으로 응답한다. EXP도 움직이지 않는다 | 필수 |
 | RULE-TASK-09 | `DONE`으로 들어갈 때 담당자가 있으면 담당자에게, 없으면 아무에게도 EXP를 주지 않는다 | 필수 |
 | RULE-TASK-10 | `DONE` 상태에서 담당자를 바꿀 때의 EXP 처리는 OQ-33이다 | 필수 |
+
+### 2.3 프로젝트
+
+| ID | 요구사항 | 수준 |
+| --- | --- | --- |
+| RULE-PRJ-01 | 이름은 앞뒤 공백을 자른 뒤 1~40자(유니코드 코드 포인트) 서식 없는 글이고 보이지 않는 문자는 받지 않는다. 같은 팀 안에서 이름이 겹쳐도 된다 | 필수 |
+| RULE-PRJ-02 | 설명은 0~1000자 서식 없는 글이다. 줄바꿈만 받고 다른 보이지 않는 문자는 받지 않는다. 기간은 시작일·끝일 모두 선택이고, 둘 다 있으면 시작일 ≤ 끝일이다 | 필수 |
+| RULE-PRJ-03 | 대표 담당자와 멤버는 같은 팀의 활동 멤버([architecture/tenancy.md](../architecture/tenancy.md) §4.1)만 될 수 있다. 아니면 대상이 없는 것으로 `404`다(SEC-AUTHZ-10). 대표 담당자는 업무 담당자처럼 읽기 전용(`VIEWER`)이 될 수 없고(TEN-PERM-03), 멤버는 될 수 있다 | 필수 |
+| RULE-PRJ-04 | 대표 담당자는 멤버에 자동으로 들어간다. 멤버 수는 대표 담당자를 포함해 설정 값(기본 100명)까지다 | 필수 |
+| RULE-PRJ-05 | 추가 항목 값은 그 팀의 `PROJECT` 대상이면서 숨기지 않은 칸에만 넣는다. 값은 앞뒤 공백을 자른 뒤 2000자까지이고, `TEXT` 종류는 한 줄, `MEMO` 종류는 줄바꿈을 받는다. 빈 값은 값이 없는 것이다. 필수 칸이 비면 저장하지 않는다 | 필수 |
+| RULE-PRJ-06 | 고치기는 보낸 본문으로 프로젝트를 통째로 바꾼다. 보내지 않은 칸은 비운다. 숨긴 추가 항목의 값은 건드리지 않는다. 버전은 RULE-TASK-05를 따르고, 바뀐 것이 없으면 버전과 활동 기록이 그대로다 | 필수 |
+| RULE-PRJ-07 | 보관된(`ARCHIVED`) 프로젝트는 고칠 수 없고(`409 READ_ONLY`) 복원만 된다. 이미 그 상태로 바꾸는 보관·복원은 `409 ALREADY_PROCESSED`다. 보관된 프로젝트는 새 업무의 대상이 아니다(RULE-TASK-03) | 필수 |
+| RULE-PRJ-08 | 만들기·고치기·보관·복원은 팀 활동 기록(`PROJECT_CREATED`·`PROJECT_CHANGED`·`PROJECT_ARCHIVED`·`PROJECT_RESTORED`)을 남긴다. 고치기 기록의 값 열에는 바뀐 항목 이름만 넣고, 날짜만 값까지 넣는다(TEN-LOG-03) | 필수 |
 
 ## 3. 오늘의 할 일과 오늘의 퀘스트
 

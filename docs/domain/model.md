@@ -1,7 +1,7 @@
 # 도메인 모델
 
-> 버전: v0.22.0\
-> 수정일: 2026-12-02
+> 버전: v0.23.0\
+> 수정일: 2026-12-03
 
 엔티티, 관계, 제약, 소속, 멱등 키를 정한다. 논리 모델이며 실제 DDL은 Flyway 마이그레이션에서 쓴다. 규칙의 근거는 [domain/rules.md](rules.md), 상태 전이는 [architecture/tenancy.md](../architecture/tenancy.md) §5, DB 이식성은 [architecture/tenancy.md](../architecture/tenancy.md) §11.4, 단위와 패키지는 [architecture/modules.md](../architecture/modules.md) §3을 따른다. 요구사항 ID 접두어는 `DOM`이다.
 
@@ -546,7 +546,8 @@ erDiagram
 | `version` | `INT` | ○ | 잠금 |
 
 - `project_member`: (`team_id`, `project_id`, `account_id`) 유일.
-- `project_field_value`: (`team_id`, `project_id`, `field_id`) 유일, `value` `TEXT(2000)`.
+- `project_field_value`: (`team_id`, `project_id`, `field_id`) 유일, `content` `TEXT(2000)`.
+- 인덱스: `project` (`team_id`, `state`, `created_at`), `project_member` (`team_id`, `account_id`).
 
 ### task
 
@@ -570,7 +571,7 @@ erDiagram
 - 인덱스 후보: (`team_id`, `state`, `due_date`), (`team_id`, `assignee_id`, `state`), (`team_id`, `project_id`).
 - `task_item`: `team_id`, `task_id`, `content` `TEXT(500)`, `effort_minutes` `INT`(1~14,400, RULE-TASK-04), `done` `BOOL`, `sort_order` `INT`, `deleted_at`. 업무당 50줄(OQ-51).
 - `task_label_link`: (`team_id`, `task_id`, `label_id`) 유일.
-- `task_field_value`: (`team_id`, `task_id`, `field_id`) 유일, `value` `TEXT(2000)`.
+- `task_field_value`: (`team_id`, `task_id`, `field_id`) 유일, `content` `TEXT(2000)`.
 
 ### todo
 
