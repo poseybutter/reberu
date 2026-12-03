@@ -51,6 +51,8 @@ class HolidayTest {
             "team_membership", "team", "job_type", "org_membership", "organization", "api_idempotency_key",
             "account_consent", "account");
 
+    private static final String SUPPLEMENTARY = "𠀀";
+
     @Autowired
     MockMvc mockMvc;
 
@@ -129,7 +131,7 @@ class HolidayTest {
     }
 
     @Test
-    @DisplayName("검사: 같은 날짜 DUPLICATE, 이름 빈칸·41자·보이지 않는 문자, 범위 밖 날짜, 다른 조직은 같은 날짜 가능")
+    @DisplayName("검사: 같은 날짜 DUPLICATE, 이름 빈칸·41자·보이지 않는 문자, 범위 밖 날짜, 다른 조직은 같은 날짜 가능, 이름 길이는 공백 자른 뒤 코드 포인트 기준")
     void validatesHoliday() throws Exception {
         assertThat(add("2027-03-01", "봄맞이").getStatus()).isEqualTo(201);
 
@@ -140,6 +142,9 @@ class HolidayTest {
         assertThat(fields(add("1999-12-31", "옛날"))).containsExactly("day:NOT_ALLOWED_VALUE");
         assertThat(fields(add("2101-01-01", "먼 훗날"))).containsExactly("day:NOT_ALLOWED_VALUE");
         assertThat(add("2027-03-02", "가".repeat(40)).getStatus()).isEqualTo(201);
+        assertThat(fields(add("2028-03-02", SUPPLEMENTARY.repeat(41)))).containsExactly("name:TOO_LONG");
+        assertThat(add("2028-03-02", SUPPLEMENTARY.repeat(40)).getStatus()).isEqualTo(201);
+        assertThat(add("2029-03-02", "  " + "가".repeat(40) + "  ").getStatus()).isEqualTo(201);
         assertThat(perform(post(path()).header("Idempotency-Key", UUID.randomUUID().toString())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"day\":\"2027-13-01\",\"name\":\"없는 날\"}"),
                 admin).getStatus()).isEqualTo(400);
@@ -147,7 +152,7 @@ class HolidayTest {
         assertThat(perform(post("/api/orgs/" + otherOrg + "/holidays")
                 .header("Idempotency-Key", UUID.randomUUID().toString()).contentType(MediaType.APPLICATION_JSON)
                 .content(body("2027-03-01", "봄맞이")), outsider).getStatus()).isEqualTo(201);
-        assertThat(events.stream(HolidaysChanged.class).count()).isEqualTo(3);
+        assertThat(events.stream(HolidaysChanged.class).count()).isEqualTo(5);
     }
 
     @Test
@@ -162,7 +167,7 @@ class HolidayTest {
     }
 
     @Test
-    @DisplayName("이름 고치기: version 필수·어긋나면 409, 같은 이름이면 기록 없음, 날짜는 그대로, 이벤트 없음")
+    @DisplayName("이름 고치기: version 필수·어긋나면 409, 같은 이름이면 기록 없음, 날짜는 그대로, 이벤트 없음, 이름 길이는 코드 포인트 기준")
     void renamesHoliday() throws Exception {
         String id = json(add("2027-06-06", "기념일"), 201).get("holidayId").asString();
         events.clear();
@@ -179,6 +184,9 @@ class HolidayTest {
                 .content("{\"name\":\"버전 없음\"}"), admin).getStatus()).isEqualTo(400);
         assertThat(logCount("HOLIDAY_RENAMED")).isOne();
         assertThat(events.stream(HolidaysChanged.class)).isEmpty();
+        assertThat(fields(rename(id, 1, SUPPLEMENTARY.repeat(41)))).containsExactly("name:TOO_LONG");
+        assertThat(json(rename(id, 1, SUPPLEMENTARY.repeat(40)), 200).get("name").asString())
+                .isEqualTo(SUPPLEMENTARY.repeat(40));
     }
 
     @Test
@@ -231,14 +239,14 @@ class HolidayTest {
     @DisplayName("같은 날짜를 동시에 더해도 하나만 201, 나머지는 400 DUPLICATE")
     void concurrentAddsKeepOneHoliday() throws Exception {
         CountDownLatch start = new CountDownLatch(1);
-        List<CompletableFuture<Integer>> calls = new ArrayList<>();
+        List<CompletableFuture<MockHttpServletResponse>> calls = new ArrayList<>();
         for (int i = 0; i < 5; i++) {
             calls.add(CompletableFuture.supplyAsync(() -> {
                 try {
                     if (!start.await(10, TimeUnit.SECONDS)) {
                         throw new IllegalStateException("시작 신호 시간 초과");
                     }
-                    return add("2027-12-31", "한 해 끝").getStatus();
+                    return add("2027-12-31", "한 해 끝");
                 }
                 catch (Exception failure) {
                     throw new IllegalStateException(failure);
@@ -247,12 +255,18 @@ class HolidayTest {
         }
         start.countDown();
 
-        List<Integer> statuses = new ArrayList<>();
-        for (CompletableFuture<Integer> call : calls) {
-            statuses.add(call.get(30, TimeUnit.SECONDS));
+        int created = 0;
+        for (CompletableFuture<MockHttpServletResponse> call : calls) {
+            MockHttpServletResponse response = call.get(30, TimeUnit.SECONDS);
+            if (response.getStatus() == 201) {
+                created++;
+            }
+            else {
+                assertThat(fields(response)).containsExactly("day:DUPLICATE");
+            }
         }
 
-        assertThat(statuses).containsOnlyOnce(201).containsOnly(201, 400);
+        assertThat(created).isOne();
         assertThat(jdbc.sql("SELECT COUNT(*) FROM org_holiday WHERE org_id = :org").param("org", orgId)
                 .query(Integer.class).single()).isOne();
     }
