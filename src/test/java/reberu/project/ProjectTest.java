@@ -154,6 +154,10 @@ class ProjectTest {
                 "2027-03-01", "2027-03-01", null)).getStatus()).isEqualTo(201);
         assertThat(create(body("  " + "가".repeat(40) + "  ", null, null, null, null, null, null)).getStatus())
                 .isEqualTo(201);
+        String trimmed = json(create(body("끝 탭", "\t설명\t", null, null, null, null, null)), 201)
+                .get("projectId").asString();
+        assertThat(json(perform(get(path() + "/" + trimmed), member), 200).get("description").asString())
+                .isEqualTo("설명");
         assertThat(perform(post(path()).contentType(MediaType.APPLICATION_JSON)
                 .content(jsonMapper.writeValueAsString(body("키 없음", null, null, null, null, null, null))),
                 teamAdmin).getStatus()).isEqualTo(400);
@@ -252,7 +256,9 @@ class ProjectTest {
         Map<String, Object> noVersion = body("버전 없음", null, null, null, null, null, null);
         assertThat(perform(patch(path() + "/" + id).contentType(MediaType.APPLICATION_JSON)
                 .content(jsonMapper.writeValueAsString(noVersion)), teamAdmin).getStatus()).isEqualTo(400);
-        assertThat(count("SELECT COUNT(*) FROM project_member")).isZero();
+        JsonNode kept = json(perform(get(path() + "/" + id), member), 200);
+        assertThat(kept.get("name").asString()).isEqualTo(SUPPLEMENTARY.repeat(40));
+        assertThat(kept.get("version").asInt()).isEqualTo(2);
     }
 
     @Test
@@ -331,13 +337,18 @@ class ProjectTest {
                 .isEqualTo(400);
 
         String longName = SUPPLEMENTARY.repeat(40);
-        create(body(longName, null, null, null, null, null, null));
-        create(body(longName, null, null, null, null, null, null));
+        String longOne = json(create(body(longName, null, null, null, null, null, null)), 201).get("projectId")
+                .asString();
+        String longTwo = json(create(body(longName, null, null, null, null, null, null)), 201).get("projectId")
+                .asString();
         JsonNode longFirst = json(perform(get(path()).param("q", longName).param("limit", "1"), member), 200);
-        assertThat(names(longFirst)).containsExactly(longName);
         JsonNode longSecond = json(perform(get(path()).param("q", longName).param("limit", "1")
                 .param("cursor", longFirst.get("nextCursor").asString()), member), 200);
-        assertThat(names(longSecond)).containsExactly(longName);
+        assertThat(List.of(longFirst.get("items").get(0).get("id").asString(),
+                longSecond.get("items").get(0).get("id").asString())).containsExactlyInAnyOrder(longOne, longTwo);
+        assertThat(longFirst.get("items")).hasSize(1);
+        assertThat(longSecond.get("items")).hasSize(1);
+        assertThat(longSecond.get("nextCursor").isNull()).isTrue();
     }
 
     private String path() {
