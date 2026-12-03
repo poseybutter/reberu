@@ -158,6 +158,12 @@ class ProjectTest {
                 .get("projectId").asString();
         assertThat(json(perform(get(path() + "/" + trimmed), member), 200).get("description").asString())
                 .isEqualTo("설명");
+        String crlf = json(create(body("윈도 줄바꿈", "첫 줄\r\n둘째 줄\r\n", null, null, null, null, null)),
+                201).get("projectId").asString();
+        assertThat(json(perform(get(path() + "/" + crlf), member), 200).get("description").asString())
+                .isEqualTo("첫 줄\n둘째 줄");
+        assertThat(fields(create(body("단독 CR", "첫 줄\r둘째 줄", null, null, null, null, null))))
+                .containsExactly("description:INVALID_FORMAT");
         assertThat(perform(post(path()).contentType(MediaType.APPLICATION_JSON)
                 .content(jsonMapper.writeValueAsString(body("키 없음", null, null, null, null, null, null))),
                 teamAdmin).getStatus()).isEqualTo(400);
@@ -207,6 +213,10 @@ class ProjectTest {
                 "fields:INVALID_FORMAT");
         assertThat(fields(create(projectWith(List.of(value(client, "하늘"), value(memo, "가".repeat(2001)))))))
                 .containsExactly("fields:TOO_LONG");
+        assertThat(fields(create(projectWith(List.of(value(client, "하늘\r\n바다")))))).containsExactly(
+                "fields:INVALID_FORMAT");
+        assertThat(fields(create(projectWith(List.of(value(client, "하늘"), value(memo, "하늘\r바다"))))))
+                .containsExactly("fields:INVALID_FORMAT");
         assertThat(count("SELECT COUNT(*) FROM project")).isZero();
 
         String id = json(create(projectWith(List.of(value(client, "하늘"),
@@ -214,6 +224,10 @@ class ProjectTest {
         JsonNode detail = json(perform(get(path() + "/" + id), member), 200);
         assertThat(detail.get("fields")).hasSize(2);
         assertThat(detail.get("fields").get(1).get("value").asString()).isEqualTo(SUPPLEMENTARY.repeat(1998) + "\n끝");
+        String crlf = json(create(projectWith(List.of(value(client, "하늘"), value(memo, "하늘\r\n바다")))), 201)
+                .get("projectId").asString();
+        assertThat(json(perform(get(path() + "/" + crlf), member), 200).get("fields").get(1).get("value").asString())
+                .isEqualTo("하늘\n바다");
     }
 
     @Test

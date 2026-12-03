@@ -283,7 +283,7 @@ public class ProjectService {
                 reasons.add(FieldReason.DUPLICATE);
                 continue;
             }
-            String value = input.value() == null ? "" : input.value().strip();
+            String value = input.value() == null ? "" : unifyLineBreaks(input.value()).strip();
             if (value.isEmpty()) {
                 continue;
             }
@@ -324,7 +324,7 @@ public class ProjectService {
         if (text == null || text.isBlank()) {
             return null;
         }
-        String stripped = text.strip();
+        String stripped = (multiline ? unifyLineBreaks(text) : text).strip();
         FieldReason reason = textReason(stripped, max, multiline);
         if (reason != null) {
             violations.add(new FieldViolation(field, reason));
@@ -340,6 +340,10 @@ public class ProjectService {
             return FieldReason.INVALID_FORMAT;
         }
         return null;
+    }
+
+    private static String unifyLineBreaks(String text) {
+        return text.replace("\r\n", "\n");
     }
 
     private static List<String> changes(Details before, Details after) {
