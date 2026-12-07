@@ -1,7 +1,7 @@
 # 백엔드 규칙
 
-> 버전: v0.13.0\
-> 수정일: 2026-11-26
+> 버전: v0.14.0\
+> 수정일: 2026-12-07
 
 [`CONTRIBUTING.md`](../../CONTRIBUTING.md)의 공통 기준 위에 백엔드에만 해당하는 규칙을 더합니다.
 
@@ -20,6 +20,7 @@
 - Spring Modulith는 BOM(`spring-modulith-bom`)으로 판을 정합니다. Spring Boot BOM에 들어 있지 않기 때문입니다
 - Spring Boot BOM이 정한 판에 알려진 취약점이 있으면 `build.gradle.kts`의 `extra["<이름>.version"]`으로 수정판을 고정하고, 이유는 커밋 메시지와 PR에 적습니다. BOM이 수정판 이상을 정하면 그 줄을 지웁니다
 - 요청 제한은 라이브러리 없이 직접 만든 메모리 미끄러운 창입니다. 한도가 작으면 요청 시각 기록, 크면 두 창 근사입니다(`core.support.ratelimit`, [architecture/security.md](../architecture/security.md) §13.2). 서버를 여러 대로 늘릴 때 공유 저장소로 바꿉니다
+- 서식 있는 글(업무 설명, 리포트 공지 칸)은 jsoup 허용 목록으로 정리합니다(`core.support.RichText`, [ADR-0020](../adr/0020-jsoup-rich-text.md)). Spring Boot BOM 밖이라 `build.gradle.kts`에 판을 직접 고정합니다
 - Lombok, Spotless는 현재 사용하지 않음
 
 이 목록을 바꾸려면 [`docs/adr/`](../adr/README.md)에 ADR을 남기고, 바뀐 내용을 이 문서에 반영합니다. 의존성 추가·변경은 따로 승인을 받습니다.
