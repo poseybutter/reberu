@@ -55,4 +55,13 @@ class RichTextTest {
         assertThat(RichText.sanitize("1 < 2 & 3")).isEqualTo("1 &lt; 2 &amp; 3");
     }
 
+    @Test
+    @DisplayName("T-XSS-SANITIZE: 비분리 공백만 있으면 pre 안이어도 null, 글이 함께 있으면 그대로")
+    void nonBreakingSpacesOnlyBecomesNull() {
+        assertThat(RichText.sanitize("<p>&nbsp;</p>")).isNull();
+        assertThat(RichText.sanitize("<pre>&nbsp;</pre>")).isNull();
+        assertThat(RichText.sanitize("<pre>&#x2007;&#x202F;&#x3000;</pre>")).isNull();
+        assertThat(RichText.sanitize("<pre>x&nbsp;</pre>")).isEqualTo("<pre>x&nbsp;</pre>");
+    }
+
 }

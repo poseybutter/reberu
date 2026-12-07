@@ -21,7 +21,11 @@ public final class RichText {
         }
         Document.OutputSettings output = new Document.OutputSettings().prettyPrint(false);
         String cleaned = Jsoup.clean(html, "", SAFELIST, output);
-        return Jsoup.parseBodyFragment(cleaned).text().isBlank() ? null : cleaned;
+        return isBlank(Jsoup.parseBodyFragment(cleaned).text()) ? null : cleaned;
+    }
+
+    private static boolean isBlank(String text) {
+        return text.codePoints().allMatch(c -> Character.isWhitespace(c) || Character.isSpaceChar(c));
     }
 
 }
