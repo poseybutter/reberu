@@ -38,6 +38,7 @@ dependencies {
     implementation("org.springframework.session:spring-session-core")
     implementation("org.flywaydb:flyway-database-postgresql")
     implementation("org.flywaydb:flyway-mysql")
+    implementation("org.jsoup:jsoup:1.24.1")
     runtimeOnly("io.micrometer:micrometer-registry-prometheus")
     runtimeOnly("org.postgresql:postgresql")
     runtimeOnly("com.mysql:mysql-connector-j")
