@@ -59,8 +59,7 @@ class AuthorizationMatrixTest {
 
     private static final Path TENANCY_DOC = Path.of("docs/architecture/tenancy.md");
     private static final List<String> STAGES = List.of("v0.1", "v0.2");
-    private static final Set<String> NOT_BUILT = Set.of("업무 만들기", "업무 고치기·지우기·상태 바꾸기",
-            "오늘의 할 일, 출석, 현재 상태");
+    private static final Set<String> NOT_BUILT = Set.of("오늘의 할 일, 출석, 현재 상태");
     private static final String PROBE = "X-Matrix-Probe";
     private static final String PASSED = "X-Matrix-Passed";
     private static final UUID OPERATOR = UUID.fromString("00000000-0000-7000-8000-00000000a001");
@@ -132,7 +131,11 @@ class AuthorizationMatrixTest {
         row("팀 활동 기록 보기", "GET /api/teams/{teamId}/activity");
         row("팀 데이터 보기", "GET /api/teams/{teamId}", "GET /api/teams/{teamId}/members",
                 "GET /api/teams/{teamId}/labels", "GET /api/teams/{teamId}/custom-fields",
-                "GET /api/teams/{teamId}/projects", "GET /api/teams/{teamId}/projects/{projectId}");
+                "GET /api/teams/{teamId}/projects", "GET /api/teams/{teamId}/projects/{projectId}",
+                "GET /api/teams/{teamId}/tasks", "GET /api/teams/{teamId}/tasks/{taskId}");
+        row("업무 만들기", "POST /api/teams/{teamId}/tasks");
+        row("업무 고치기·지우기·상태 바꾸기", "PATCH /api/teams/{teamId}/tasks/{taskId}",
+                "PUT /api/teams/{teamId}/tasks/{taskId}/state", "DELETE /api/teams/{teamId}/tasks/{taskId}");
         row("프로젝트 만들기·고치기·보관", "POST /api/teams/{teamId}/projects",
                 "PATCH /api/teams/{teamId}/projects/{projectId}",
                 "POST /api/teams/{teamId}/projects/{projectId}/archive",

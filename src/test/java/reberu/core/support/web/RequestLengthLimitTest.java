@@ -53,6 +53,12 @@ class RequestLengthLimitTest {
             Map.entry("ProjectRequests.Update.name", "reberu.project.ProjectTest.updatesProject"),
             Map.entry("ProjectRequests.Update.description", "reberu.project.ProjectTest.updatesProject"),
             Map.entry("ProjectRequests.FieldValue.value", "reberu.project.ProjectTest.validatesFieldValues"),
+            Map.entry("TaskRequests.Create.title", "reberu.task.TaskTest.validatesTask"),
+            Map.entry("TaskRequests.Create.description", "reberu.task.TaskTest.validatesTask"),
+            Map.entry("TaskRequests.Update.title", "reberu.task.TaskTest.updatesTask"),
+            Map.entry("TaskRequests.Update.description", "reberu.task.TaskTest.updatesTask"),
+            Map.entry("TaskRequests.Item.content", "reberu.task.TaskTest.validatesItems"),
+            Map.entry("TaskRequests.FieldValue.value", "reberu.task.TaskTest.validatesFieldValues"),
             Map.entry("InviteLinkRedeemController.RedeemRequest.token",
                     "reberu.core.tenancy.InviteLinkRedeemTest.everyFailureLooksTheSame"));
 

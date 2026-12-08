@@ -21,6 +21,7 @@ import reberu.core.tenancy.DeploymentMode;
 import reberu.core.tenancy.OrgBootstrap;
 import reberu.core.tenancy.OrgTimeZones;
 import reberu.core.tenancy.TeamFields;
+import reberu.core.tenancy.TeamLabels;
 import reberu.core.tenancy.TeamLocks;
 import reberu.core.tenancy.repository.InvitationRepository;
 import reberu.core.tenancy.repository.InviteLinkRepository;
@@ -95,6 +96,13 @@ class TenancyConfiguration {
                 .filter(field -> field.target().name().equals(target.name()))
                 .map(field -> new TeamFields.CustomField(field.id(), field.label(),
                         TeamFields.Kind.valueOf(field.kind().name()), field.required(), field.hidden()))
+                .toList();
+    }
+
+    @Bean
+    TeamLabels teamLabels(TeamTaskLabelRepository labels) {
+        return teamId -> labels.findByTeamId(teamId).stream()
+                .map(label -> new TeamLabels.Label(label.id(), label.name(), label.hidden()))
                 .toList();
     }
 

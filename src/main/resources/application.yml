@@ -97,6 +97,8 @@ reberu:
       check-interval: PT30S
   project:
     max-members: 100
+  task:
+    max-items: 50
   rate-limit:
     max-keys-per-rule: ${RATE_LIMIT_MAX_KEYS_PER_RULE:100000}
     rules:
