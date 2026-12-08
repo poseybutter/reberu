@@ -113,7 +113,12 @@ public class TaskService {
     @Transactional(readOnly = true)
     public CursorPage<TaskSummary> list(UUID teamId, UUID accountId, Filter filter, String cursor, int limit) {
         String scope = "tasks:" + teamId + ":" + filter.state() + ":" + filter.assigneeId() + ":"
-                + filter.projectId() + ":" + filter.priority() + ":" + filter.mine();
+                + filter.projectId() + ":" + filter.priority() + ":" + filter.mine() + ":" + filter.dueFrom() + ":"
+                + filter.dueTo();
+        if (filter.dueFrom() != null && filter.dueTo() != null && filter.dueFrom().isAfter(filter.dueTo())) {
+            throw new ReberuException(ErrorCode.INVALID_REQUEST,
+                    List.of(new FieldViolation("dueTo", FieldReason.NOT_ALLOWED_VALUE)));
+        }
         Position after = cursor == null ? null : Position.of(cursors.decode(scope, cursor));
         StringBuilder sql = new StringBuilder("""
                 SELECT t.id, t.title, t.project_id, t.assignee_id, t.priority, t.state, t.start_date, t.due_date,
@@ -143,6 +148,12 @@ public class TaskService {
         if (filter.priority() != null) {
             sql.append(" AND t.priority = :priority");
         }
+        if (filter.dueFrom() != null) {
+            sql.append(" AND t.due_date >= :dueFrom");
+        }
+        if (filter.dueTo() != null) {
+            sql.append(" AND t.due_date <= :dueTo");
+        }
         if (after != null) {
             sql.append(" AND (t.created_at < :afterAt OR (t.created_at = :afterAt AND t.id < :afterId))");
         }
@@ -165,6 +176,12 @@ public class TaskService {
         }
         if (filter.priority() != null) {
             statement = statement.param("priority", filter.priority().name());
+        }
+        if (filter.dueFrom() != null) {
+            statement = statement.param("dueFrom", filter.dueFrom());
+        }
+        if (filter.dueTo() != null) {
+            statement = statement.param("dueTo", filter.dueTo());
         }
         if (after != null) {
             statement = statement.param("afterAt", after.at()).param("afterId", after.id());
@@ -630,7 +647,8 @@ public class TaskService {
         return new ReberuException(ErrorCode.FORBIDDEN_ACTION);
     }
 
-    public record Filter(TaskState state, UUID assigneeId, UUID projectId, TaskPriority priority, boolean mine) {
+    public record Filter(TaskState state, UUID assigneeId, UUID projectId, TaskPriority priority, boolean mine,
+            LocalDate dueFrom, LocalDate dueTo) {
     }
 
     public record TaskInput(String title, String description, UUID projectId, UUID assigneeId, TaskPriority priority,

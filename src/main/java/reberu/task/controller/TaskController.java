@@ -4,7 +4,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import java.time.LocalDate;
 import java.util.UUID;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.format.annotation.DateTimeFormat.ISO;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
@@ -51,11 +54,13 @@ class TaskController {
     CursorPage<TaskSummary> list(TeamContext team, @RequestParam(required = false) TaskState state,
             @RequestParam(required = false) UUID assigneeId, @RequestParam(required = false) UUID projectId,
             @RequestParam(required = false) TaskPriority priority, @RequestParam(defaultValue = "false") boolean mine,
+            @RequestParam(required = false) @DateTimeFormat(iso = ISO.DATE) LocalDate dueFrom,
+            @RequestParam(required = false) @DateTimeFormat(iso = ISO.DATE) LocalDate dueTo,
             @RequestParam(required = false) String cursor,
             @RequestParam(defaultValue = "" + TaskService.DEFAULT_LIMIT) @Min(1) @Max(TaskService.MAX_LIMIT)
             int limit) {
-        return tasks.list(team.teamId(), team.accountId(), new Filter(state, assigneeId, projectId, priority, mine),
-                cursor, limit);
+        return tasks.list(team.teamId(), team.accountId(), new Filter(state, assigneeId, projectId, priority, mine,
+                dueFrom, dueTo), cursor, limit);
     }
 
     @GetMapping("/{taskId}")

@@ -165,7 +165,7 @@ class TaskTest {
     }
 
     @Test
-    @DisplayName("검사: 제목 빈칸·201자·보이지 않는 문자, 정리 뒤 설명 20,001자, 프로젝트·마감일 없음, 시작일 > 마감일, 보관된 프로젝트, 읽기 전용 담당자, 길이는 코드 포인트")
+    @DisplayName("RULE-TEST-01: 제목 빈칸·201자·보이지 않는 문자, 정리 뒤 설명 20,001자, 프로젝트·마감일 없음, 시작일 > 마감일, 보관된 프로젝트, 읽기 전용 담당자, 길이는 코드 포인트")
     void validatesTask() throws Exception {
         String archived = createProject(teamId, "지난 정원", teamAdmin);
         assertThat(perform(post("/api/teams/" + teamId + "/projects/" + archived + "/archive"), teamAdmin)
@@ -199,7 +199,7 @@ class TaskTest {
     }
 
     @Test
-    @DisplayName("SEC-AUTHZ-10: 다른 팀 프로젝트·없는 프로젝트, 다른 팀 멤버·조직 밖 계정·정지된 팀원을 담당자로 고르면 404")
+    @DisplayName("T-AUTHZ-TASK·SEC-AUTHZ-10·RULE-TEST-01: 다른 팀 프로젝트·없는 프로젝트, 다른 팀 멤버·조직 밖 계정·정지된 팀원을 담당자로 고르면 404")
     void rejectsReferencesOutsideTeam() throws Exception {
         String otherProject = createProject(otherTeamId, "다른 정원", otherTeamAdmin);
         UUID suspended = newAccount("suspended");
@@ -300,7 +300,7 @@ class TaskTest {
     }
 
     @Test
-    @DisplayName("고치기: 통째로 바꾸기, 바뀐 세부 항목은 옛 줄 소프트 삭제, 버전 어긋나면 409, 바뀐 것 없으면 버전·기록 그대로, 숨긴 칸 값 유지, 보관된 프로젝트는 그대로만")
+    @DisplayName("RULE-TEST-04: 통째로 고치기, 바뀐 세부 항목은 옛 줄 소프트 삭제, 버전 어긋나면 409, 바뀐 것 없으면 버전·기록 그대로, 숨긴 칸 값 유지, 보관된 프로젝트는 그대로만")
     void updatesTask() throws Exception {
         String field = createField("TASK", "환경", "TEXT", false);
         String old = createField("TASK", "예전 칸", "TEXT", false);
@@ -364,7 +364,7 @@ class TaskTest {
     }
 
     @Test
-    @DisplayName("TEN-PERM: 팀원은 담당자를 자기로만 만들고 자기가 담당자인 업무만 고치기·상태 바꾸기·지우기, 담당자 넘기기 403, 관리자가 맡긴 업무는 됨, 읽기 전용 403, 조직 관리자는 모두")
+    @DisplayName("T-AUTHZ-TASK·TEN-PERM: 팀원은 담당자를 자기로만 만들고 자기가 담당자인 업무만 고치기·상태 바꾸기·지우기, 담당자 넘기기 403, 관리자가 맡긴 업무는 됨, 읽기 전용 403, 조직 관리자는 모두")
     void enforcesMemberPermissions() throws Exception {
         assertThat(code(create(task("담당자 없음", null), UUID.randomUUID().toString(), member), 403))
                 .isEqualTo("FORBIDDEN_ACTION");
@@ -446,6 +446,31 @@ class TaskTest {
     }
 
     @Test
+    @DisplayName("RULE-TEST-02: 네 상태의 모든 조합 전이, DONE으로 들어갈 때만 TaskCompleted, 나올 때만 TaskReopened")
+    void movesBetweenAllStates() throws Exception {
+        List<String> states = List.of("TODO", "IN_PROGRESS", "ON_HOLD", "DONE");
+        for (String from : states) {
+            for (String to : states) {
+                String id = json(create(task(from + ">" + to, member)), 201).get("taskId").asString();
+                if (!from.equals("TODO")) {
+                    assertThat(state(id, from, member).getStatus()).isEqualTo(200);
+                }
+                long completed = events.stream(TaskCompleted.class).count();
+                long reopened = events.stream(TaskReopened.class).count();
+
+                JsonNode moved = json(state(id, to, member), 200);
+
+                assertThat(moved.get("state").asString()).as(from + ">" + to).isEqualTo(to);
+                assertThat(moved.get("doneAt").isNull()).as(from + ">" + to).isEqualTo(!to.equals("DONE"));
+                assertThat(events.stream(TaskCompleted.class).count() - completed).as(from + ">" + to)
+                        .isEqualTo(!from.equals("DONE") && to.equals("DONE") ? 1 : 0);
+                assertThat(events.stream(TaskReopened.class).count() - reopened).as(from + ">" + to)
+                        .isEqualTo(from.equals("DONE") && !to.equals("DONE") ? 1 : 0);
+            }
+        }
+    }
+
+    @Test
     @DisplayName("지우기: 204, 상세·고치기·다시 지우기 404, 목록과 프로젝트 업무 수에서 빠짐, 활동 기록")
     void deletesTask() throws Exception {
         String id = json(create(task("지울 업무", null)), 201).get("taskId").asString();
@@ -488,14 +513,14 @@ class TaskTest {
     }
 
     @Test
-    @DisplayName("목록: 최신부터 커서 페이지, 상태·담당자·프로젝트·우선순위·내 업무 거르기, 프로젝트·담당자 이름, 세부 진행과 공수 합계, 프로젝트 목록의 업무 수")
+    @DisplayName("목록: 최신부터 커서 페이지, 상태·담당자·프로젝트·우선순위·내 업무·마감 범위 거르기, 프로젝트·담당자 이름, 세부 진행과 공수 합계, 프로젝트 목록의 업무 수")
     void listsTasks() throws Exception {
         String second = createProject(teamId, "달빛 정원", teamAdmin);
         create(withItems(item("시안", 60, true), item("검토", 30, false)));
         String doing = json(create(with(task("진행 업무", member), "priority", "HIGH")), 201).get("taskId")
                 .asString();
         state(doing, "IN_PROGRESS", teamAdmin);
-        create(with(task("다른 프로젝트 업무", teamAdmin), "projectId", second));
+        create(with(with(task("다른 프로젝트 업무", teamAdmin), "projectId", second), "dueDate", "2027-03-20"));
 
         JsonNode first = json(perform(get(path() + "?limit=2"), viewer), 200);
         assertThat(titles(first)).containsExactly("다른 프로젝트 업무", "진행 업무");
@@ -524,6 +549,17 @@ class TaskTest {
         assertThat(perform(get(path() + "?state=DONE&limit=2&cursor=" + first.get("nextCursor").asString()), member)
                 .getStatus()).isEqualTo(400);
         assertThat(perform(get(path() + "?state=FINISHED"), member).getStatus()).isEqualTo(400);
+        assertThat(titles(json(perform(get(path() + "?dueFrom=2027-03-11"), member), 200)))
+                .containsExactly("다른 프로젝트 업무");
+        assertThat(titles(json(perform(get(path() + "?dueTo=2027-03-10"), member), 200)))
+                .containsExactly("진행 업무", "업무");
+        assertThat(titles(json(perform(get(path() + "?dueFrom=2027-03-10&dueTo=2027-03-20"), member), 200)))
+                .containsExactly("다른 프로젝트 업무", "진행 업무", "업무");
+        assertThat(fields(perform(get(path() + "?dueFrom=2027-03-11&dueTo=2027-03-10"), member)))
+                .containsExactly("dueTo:NOT_ALLOWED_VALUE");
+        assertThat(perform(get(path() + "?dueFrom=2027-13-01"), member).getStatus()).isEqualTo(400);
+        assertThat(perform(get(path() + "?dueFrom=2027-03-01&limit=2&cursor=" + first.get("nextCursor").asString()),
+                member).getStatus()).isEqualTo(400);
 
         JsonNode projectList = json(perform(get("/api/teams/" + teamId + "/projects"), member), 200);
         Map<String, Integer> taskCounts = new LinkedHashMap<>();
