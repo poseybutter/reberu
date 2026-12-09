@@ -15,6 +15,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -27,6 +31,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import reberu.TestcontainersConfiguration;
 import reberu.core.access.MembershipDirectory.Role;
 import reberu.core.account.Accounts;
@@ -69,6 +75,9 @@ class AccessRecheckTest {
 
     @Autowired
     JsonMapper jsonMapper;
+
+    @Autowired
+    PlatformTransactionManager transactionManager;
 
     @Autowired
     TaskService tasks;
@@ -231,6 +240,92 @@ class AccessRecheckTest {
         assertThat(rejection(() -> tasks.delete(judgedGuest, guestTask))).isEqualTo(ErrorCode.NOT_FOUND);
 
         assertThat(count("SELECT COUNT(*) FROM task WHERE deleted_at IS NULL AND state = 'TODO'")).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("TEN-CTX-10·T-AUTHZ-RELOCK: 강등이 조직·팀 행을 잠근 동안 시작한 업무 지우기·프로젝트 보관은 강등 커밋 뒤 403, 업무·프로젝트·활동 기록 그대로")
+    void rechecksDemotionCommittedWhileWaiting() throws Exception {
+        UUID taskId = createTask(member);
+        TeamContext judged = new TeamContext(team, org, teamAdmin, Role.TEAM_ADMIN, false, false);
+        Held demotion = holdLocks(() -> setTeamRole(teamAdmin, "TEAM_MEMBER"));
+
+        CompletableFuture<ErrorCode> delete = startBlocked(() -> rejection(() -> tasks.delete(judged, taskId)),
+                "tasks.delete 조직 행 대기");
+        CompletableFuture<ErrorCode> archive = startBlocked(
+                () -> rejection(() -> projects.archive(org, team, project, teamAdmin)), "projects.archive 조직 행 대기");
+        demotion.finish();
+
+        assertThat(delete.get(30, TimeUnit.SECONDS)).isEqualTo(ErrorCode.FORBIDDEN_ACTION);
+        assertThat(archive.get(30, TimeUnit.SECONDS)).isEqualTo(ErrorCode.FORBIDDEN_ACTION);
+        assertThat(jdbc.sql("SELECT CONCAT(state, ':', CASE WHEN deleted_at IS NULL THEN 'kept' ELSE 'deleted' END)"
+                        + " FROM task WHERE id = :id")
+                .param("id", taskId.toString()).query(String.class).single()).isEqualTo("TODO:kept");
+        assertThat(jdbc.sql("SELECT state FROM project WHERE id = :id").param("id", project.toString())
+                .query(String.class).single()).isEqualTo("ACTIVE");
+        assertThat(count("SELECT COUNT(*) FROM team_activity_log WHERE action IN ('TASK_DELETED',"
+                + " 'PROJECT_ARCHIVED')")).isZero();
+    }
+
+    @Test
+    @DisplayName("TEN-CTX-10·T-AUTHZ-RELOCK: 팀 나가기가 조직·팀 행을 잠근 동안 시작한 자기 업무 지우기는 커밋 뒤 404, 업무·활동 기록 그대로")
+    void rechecksLeaveCommittedWhileWaiting() throws Exception {
+        UUID taskId = createTask(member);
+        TeamContext judged = new TeamContext(team, org, member, Role.TEAM_MEMBER, false, false);
+        Held leave = holdLocks(() -> jdbc.sql("UPDATE team_membership SET state = 'LEFT'"
+                        + " WHERE team_id = :team AND account_id = :account")
+                .param("team", team.toString()).param("account", member.toString()).update());
+
+        CompletableFuture<ErrorCode> delete = startBlocked(() -> rejection(() -> tasks.delete(judged, taskId)),
+                "tasks.delete 조직 행 대기");
+        leave.finish();
+
+        assertThat(delete.get(30, TimeUnit.SECONDS)).isEqualTo(ErrorCode.NOT_FOUND);
+        assertThat(count("SELECT COUNT(*) FROM task WHERE deleted_at IS NULL AND state = 'TODO'")).isEqualTo(1);
+        assertThat(count("SELECT COUNT(*) FROM team_activity_log WHERE action = 'TASK_DELETED'")).isZero();
+    }
+
+    private Held holdLocks(Runnable change) throws InterruptedException {
+        CountDownLatch done = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        Thread holder = new Thread(() -> new TransactionTemplate(transactionManager).executeWithoutResult(
+                status -> {
+                    jdbc.sql("SELECT state FROM organization WHERE id = :id FOR UPDATE")
+                            .param("id", org.toString()).query(String.class).single();
+                    jdbc.sql("SELECT state FROM team WHERE id = :id FOR UPDATE")
+                            .param("id", team.toString()).query(String.class).single();
+                    change.run();
+                    done.countDown();
+                    try {
+                        release.await(10, TimeUnit.SECONDS);
+                    }
+                    catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                    }
+                }));
+        holder.start();
+        assertThat(done.await(10, TimeUnit.SECONDS)).isTrue();
+        return new Held(holder, release);
+    }
+
+    private static <T> CompletableFuture<T> startBlocked(Supplier<T> task, String label) throws InterruptedException {
+        CountDownLatch started = new CountDownLatch(1);
+        CompletableFuture<T> future = CompletableFuture.supplyAsync(() -> {
+            started.countDown();
+            return task.get();
+        }, runnable -> new Thread(runnable).start());
+        assertThat(started.await(10, TimeUnit.SECONDS)).as(label + " 시작").isTrue();
+        Thread.sleep(500);
+        assertThat(future.isDone()).as(label).isFalse();
+        return future;
+    }
+
+    private record Held(Thread holder, CountDownLatch release) {
+
+        void finish() throws InterruptedException {
+            release.countDown();
+            holder.join();
+        }
+
     }
 
     private static ErrorCode rejection(Runnable write) {
