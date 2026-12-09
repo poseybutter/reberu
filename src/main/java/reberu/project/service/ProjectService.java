@@ -21,6 +21,8 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
+import reberu.core.access.AccessLevel;
+import reberu.core.access.AccessRecheck;
 import reberu.core.access.MembershipDirectory;
 import reberu.core.access.MembershipDirectory.Role;
 import reberu.core.account.AccountProfile;
@@ -66,6 +68,7 @@ public class ProjectService {
     private final ProjectMemberRepository members;
     private final ProjectFieldValueRepository values;
     private final TeamLocks teamLocks;
+    private final AccessRecheck recheck;
     private final TeamFields teamFields;
     private final MembershipDirectory directory;
     private final Accounts accounts;
@@ -77,13 +80,14 @@ public class ProjectService {
     private final Clock clock;
 
     ProjectService(ProjectRepository projects, ProjectMemberRepository members, ProjectFieldValueRepository values,
-            TeamLocks teamLocks, TeamFields teamFields, MembershipDirectory directory, Accounts accounts,
-            ActivityLogs activityLogs, CursorCodec cursors, JdbcClient jdbc, ProjectTaskCounts taskCounts,
-            ProjectProperties properties, Clock clock) {
+            TeamLocks teamLocks, AccessRecheck recheck, TeamFields teamFields, MembershipDirectory directory,
+            Accounts accounts, ActivityLogs activityLogs, CursorCodec cursors, JdbcClient jdbc,
+            ProjectTaskCounts taskCounts, ProjectProperties properties, Clock clock) {
         this.projects = projects;
         this.members = members;
         this.values = values;
         this.teamLocks = teamLocks;
+        this.recheck = recheck;
         this.teamFields = teamFields;
         this.directory = directory;
         this.accounts = accounts;
@@ -166,6 +170,7 @@ public class ProjectService {
     @Transactional
     public UUID create(UUID orgId, UUID teamId, UUID actorId, ProjectInput input) {
         teamLocks.lockActive(orgId, teamId);
+        recheck.team(orgId, teamId, actorId, AccessLevel.TEAM_ADMIN);
         Checked checked = check(teamId, input);
         Instant now = clock.instant();
         Project project = Project.create(Uuids.v7(), teamId, checked.details(), now);
@@ -180,6 +185,7 @@ public class ProjectService {
     public ProjectView update(UUID orgId, UUID teamId, UUID projectId, UUID actorId, Integer version,
             ProjectInput input) {
         teamLocks.lockActive(orgId, teamId);
+        recheck.team(orgId, teamId, actorId, AccessLevel.TEAM_ADMIN);
         Project project = projects.findForUpdate(teamId, projectId).orElseThrow(ProjectService::notFound);
         if (project.state() != State.ACTIVE) {
             throw new ReberuException(ErrorCode.READ_ONLY);
@@ -208,6 +214,7 @@ public class ProjectService {
     @Transactional
     public void archive(UUID orgId, UUID teamId, UUID projectId, UUID actorId) {
         teamLocks.lockActive(orgId, teamId);
+        recheck.team(orgId, teamId, actorId, AccessLevel.TEAM_ADMIN);
         Project project = projects.findForUpdate(teamId, projectId).orElseThrow(ProjectService::notFound);
         if (project.state() == State.ARCHIVED) {
             throw new ReberuException(ErrorCode.ALREADY_PROCESSED);
@@ -220,6 +227,7 @@ public class ProjectService {
     @Transactional
     public void restore(UUID orgId, UUID teamId, UUID projectId, UUID actorId) {
         teamLocks.lockActive(orgId, teamId);
+        recheck.team(orgId, teamId, actorId, AccessLevel.TEAM_ADMIN);
         Project project = projects.findForUpdate(teamId, projectId).orElseThrow(ProjectService::notFound);
         if (project.state() == State.ACTIVE) {
             throw new ReberuException(ErrorCode.ALREADY_PROCESSED);

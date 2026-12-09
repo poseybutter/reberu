@@ -11,6 +11,8 @@ import java.util.regex.Pattern;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
+import reberu.core.access.AccessLevel;
+import reberu.core.access.AccessRecheck;
 import reberu.core.account.AccountProfile;
 import reberu.core.account.Accounts;
 import reberu.core.audit.ActivityEntry;
@@ -38,6 +40,7 @@ public class HolidayService {
     private static final Pattern INVISIBLE = Pattern.compile("[\\p{Cc}\\p{Cf}\\p{Cs}\\p{Co}\\p{Cn}]");
 
     private final OrgHolidayRepository holidays;
+    private final AccessRecheck recheck;
     private final Accounts accounts;
     private final ActivityLogs activityLogs;
     private final ApplicationEventPublisher events;
@@ -45,9 +48,10 @@ public class HolidayService {
     private final CalendarProperties properties;
     private final Clock clock;
 
-    HolidayService(OrgHolidayRepository holidays, Accounts accounts, ActivityLogs activityLogs,
+    HolidayService(OrgHolidayRepository holidays, AccessRecheck recheck, Accounts accounts, ActivityLogs activityLogs,
             ApplicationEventPublisher events, JdbcClient jdbc, CalendarProperties properties, Clock clock) {
         this.holidays = holidays;
+        this.recheck = recheck;
         this.accounts = accounts;
         this.activityLogs = activityLogs;
         this.events = events;
@@ -79,6 +83,7 @@ public class HolidayService {
     @Transactional
     public UUID add(UUID orgId, UUID actorId, LocalDate day, String name) {
         lockActiveOrg(orgId);
+        recheck.org(orgId, actorId, AccessLevel.ORG_ADMIN);
         if (day == null) {
             throw invalid("day", FieldReason.REQUIRED);
         }
@@ -104,6 +109,7 @@ public class HolidayService {
     @Transactional
     public HolidayView rename(UUID orgId, UUID holidayId, UUID actorId, Integer version, String name) {
         lockActiveOrg(orgId);
+        recheck.org(orgId, actorId, AccessLevel.ORG_ADMIN);
         OrgHoliday holiday = holidays.findForUpdate(orgId, holidayId).orElseThrow(HolidayService::notFound);
         if (version == null || version != holiday.version()) {
             throw new ReberuException(ErrorCode.VERSION_CONFLICT);
@@ -123,6 +129,7 @@ public class HolidayService {
     @Transactional
     public void remove(UUID orgId, UUID holidayId, UUID actorId) {
         lockActiveOrg(orgId);
+        recheck.org(orgId, actorId, AccessLevel.ORG_ADMIN);
         OrgHoliday holiday = holidays.findForUpdate(orgId, holidayId).orElseThrow(HolidayService::notFound);
         holidays.delete(holiday);
         holidays.flush();

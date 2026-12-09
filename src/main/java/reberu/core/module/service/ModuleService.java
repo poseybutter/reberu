@@ -13,6 +13,8 @@ import java.util.TreeSet;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.annotation.Transactional;
+import reberu.core.access.AccessLevel;
+import reberu.core.access.AccessRecheck;
 import reberu.core.audit.ActivityEntry;
 import reberu.core.audit.ActivityLogs;
 import reberu.core.module.ModuleDefinition;
@@ -38,14 +40,16 @@ public class ModuleService implements ModuleStates {
 
     private final ModuleRegistry registry;
     private final ModuleStateStore store;
+    private final AccessRecheck recheck;
     private final ActivityLogs activityLogs;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
-    ModuleService(ModuleRegistry registry, ModuleStateStore store, ActivityLogs activityLogs,
+    ModuleService(ModuleRegistry registry, ModuleStateStore store, AccessRecheck recheck, ActivityLogs activityLogs,
             ApplicationEventPublisher events, Clock clock) {
         this.registry = registry;
         this.store = store;
+        this.recheck = recheck;
         this.activityLogs = activityLogs;
         this.events = events;
         this.clock = clock;
@@ -97,6 +101,7 @@ public class ModuleService implements ModuleStates {
             throw notFound();
         }
         lockActiveOrg(orgId);
+        recheck.org(orgId, actorId, AccessLevel.ORG_ADMIN);
         if (allowed(definition, store.orgRows(orgId).get(moduleKey)) == allowed) {
             throw new ReberuException(ErrorCode.ALREADY_PROCESSED);
         }
@@ -122,6 +127,7 @@ public class ModuleService implements ModuleStates {
             throw notFound();
         }
         lockActiveOrg(orgId);
+        recheck.org(orgId, actorId, AccessLevel.ORG_ADMIN);
         Map<String, OrgRow> rows = store.orgRows(orgId);
         if (isOn(rows.get(moduleKey)) == enabled) {
             throw new ReberuException(ErrorCode.ALREADY_PROCESSED);
@@ -181,6 +187,7 @@ public class ModuleService implements ModuleStates {
         if (!ACTIVE.equals(teamState)) {
             throw new ReberuException(ErrorCode.READ_ONLY);
         }
+        recheck.team(orgId, teamId, actorId, AccessLevel.TEAM_ADMIN);
         ModuleDefinition definition = allowedTeamModule(orgId, moduleKey);
         Map<String, Boolean> rows = store.teamRows(teamId);
         if (Boolean.TRUE.equals(rows.get(moduleKey)) == enabled) {

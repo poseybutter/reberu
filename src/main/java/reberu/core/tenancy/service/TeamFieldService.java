@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.annotation.Transactional;
+import reberu.core.access.AccessLevel;
+import reberu.core.access.AccessRecheck;
 import reberu.core.audit.ActivityEntry;
 import reberu.core.audit.ActivityLogs;
 import reberu.core.support.ErrorCode;
@@ -31,15 +33,17 @@ public class TeamFieldService {
     private static final String FIELD_CONSTRAINT = "team_custom_field_team_id_target_label_key_key";
 
     private final StateLocks locks;
+    private final AccessRecheck recheck;
     private final TeamTaskLabelRepository labels;
     private final TeamCustomFieldRepository fields;
     private final NameRules nameRules;
     private final ActivityLogs activityLogs;
     private final Clock clock;
 
-    TeamFieldService(StateLocks locks, TeamTaskLabelRepository labels, TeamCustomFieldRepository fields,
-            NameRules nameRules, ActivityLogs activityLogs, Clock clock) {
+    TeamFieldService(StateLocks locks, AccessRecheck recheck, TeamTaskLabelRepository labels,
+            TeamCustomFieldRepository fields, NameRules nameRules, ActivityLogs activityLogs, Clock clock) {
         this.locks = locks;
+        this.recheck = recheck;
         this.labels = labels;
         this.fields = fields;
         this.nameRules = nameRules;
@@ -58,6 +62,7 @@ public class TeamFieldService {
     @Transactional
     public UUID createLabel(UUID orgId, UUID teamId, UUID actorId, String name) {
         locks.activeTeam(orgId, teamId);
+        recheck.team(orgId, teamId, actorId, AccessLevel.TEAM_ADMIN);
         FieldViolation invalid = nameRules.checkName("name", name, 1, TeamTaskLabel.NAME_MAX);
         String nameKey = invalid == null ? NameRules.nameKey(name) : null;
         if (invalid == null && labels.existsByTeamIdAndNameKey(teamId, nameKey)) {
@@ -80,6 +85,7 @@ public class TeamFieldService {
     @Transactional
     public LabelView updateLabel(UUID orgId, UUID teamId, UUID labelId, UUID actorId, LabelChange change) {
         locks.activeTeam(orgId, teamId);
+        recheck.team(orgId, teamId, actorId, AccessLevel.TEAM_ADMIN);
         TeamTaskLabel label = labels.findForUpdate(teamId, labelId).orElseThrow(TeamFieldService::notFound);
         if (change.version() == null || change.version() != label.version()) {
             throw new ReberuException(ErrorCode.VERSION_CONFLICT);
@@ -133,6 +139,7 @@ public class TeamFieldService {
     @Transactional
     public UUID createField(UUID orgId, UUID teamId, UUID actorId, NewField input) {
         locks.activeTeam(orgId, teamId);
+        recheck.team(orgId, teamId, actorId, AccessLevel.TEAM_ADMIN);
         List<FieldViolation> violations = new ArrayList<>();
         if (input.target() == null) {
             violations.add(new FieldViolation("target", FieldReason.REQUIRED));
@@ -165,6 +172,7 @@ public class TeamFieldService {
     @Transactional
     public FieldView updateField(UUID orgId, UUID teamId, UUID fieldId, UUID actorId, FieldChange change) {
         locks.activeTeam(orgId, teamId);
+        recheck.team(orgId, teamId, actorId, AccessLevel.TEAM_ADMIN);
         TeamCustomField field = fields.findForUpdate(teamId, fieldId).orElseThrow(TeamFieldService::notFound);
         if (change.version() == null || change.version() != field.version()) {
             throw new ReberuException(ErrorCode.VERSION_CONFLICT);

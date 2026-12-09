@@ -52,8 +52,41 @@ class AccessDecider {
 
     TeamContext team(Access access, UUID accountId, String teamIdValue) {
         UUID teamId = parse(teamIdValue);
-        Instant now = clock.instant();
         TeamView team = directory.team(teamId, accountId).orElseThrow(AccessDecider::notFound);
+        TeamContext context = visibleTeam(team, accountId);
+        if (!access.module().isEmpty() && !modules.enabledInTeam(teamId, access.module())) {
+            throw notFound();
+        }
+        if (access.write() && (team.status() != Status.ACTIVE || team.org().status() != Status.ACTIVE)) {
+            throw new ReberuException(ErrorCode.READ_ONLY);
+        }
+        requireAllowed(access.value(), context);
+        return context;
+    }
+
+    OrgContext recheckOrg(UUID orgId, UUID accountId, AccessLevel level) {
+        OrgView org = directory.org(orgId, accountId).orElseThrow(AccessDecider::notFound);
+        OrgMember member = visibleMember(org, clock.instant());
+        if (member.guest()) {
+            throw hidden();
+        }
+        if (level == AccessLevel.ORG_ADMIN && !member.orgAdmin()) {
+            throw new ReberuException(ErrorCode.FORBIDDEN_ACTION);
+        }
+        return new OrgContext(orgId, accountId, member.orgAdmin(), false);
+    }
+
+    TeamContext recheckTeam(UUID orgId, UUID teamId, UUID accountId, AccessLevel level) {
+        TeamView team = directory.team(teamId, accountId)
+                .filter(found -> found.org().orgId().equals(orgId))
+                .orElseThrow(AccessDecider::notFound);
+        TeamContext context = visibleTeam(team, accountId);
+        requireAllowed(level, context);
+        return context;
+    }
+
+    private TeamContext visibleTeam(TeamView team, UUID accountId) {
+        Instant now = clock.instant();
         OrgMember orgMember = visibleMember(team.org(), now);
         TeamMember teamMember = team.member();
         boolean member = teamMember != null && teamMember.active() && notExpired(teamMember.expiresAt(), now);
@@ -61,17 +94,14 @@ class AccessDecider {
         if (!member && !orgAdmin) {
             throw hidden();
         }
-        if (!access.module().isEmpty() && !modules.enabledInTeam(teamId, access.module())) {
-            throw notFound();
-        }
         Role role = member ? teamMember.role() : null;
-        if (access.write() && (team.status() != Status.ACTIVE || team.org().status() != Status.ACTIVE)) {
-            throw new ReberuException(ErrorCode.READ_ONLY);
-        }
-        if (!allowed(access.value(), role, orgAdmin)) {
+        return new TeamContext(team.teamId(), team.org().orgId(), accountId, role, orgAdmin, orgMember.guest());
+    }
+
+    private static void requireAllowed(AccessLevel level, TeamContext context) {
+        if (!allowed(level, context.role(), context.orgAdmin())) {
             throw new ReberuException(ErrorCode.FORBIDDEN_ACTION);
         }
-        return new TeamContext(teamId, team.org().orgId(), accountId, role, orgAdmin, orgMember.guest());
     }
 
     private static OrgMember visibleMember(OrgView org, Instant now) {

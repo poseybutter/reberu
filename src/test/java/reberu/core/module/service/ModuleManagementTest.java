@@ -46,6 +46,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import reberu.TestcontainersConfiguration;
+import reberu.core.access.AccessRecheck;
 import reberu.core.access.ModuleSwitch;
 import reberu.core.account.Accounts;
 import reberu.core.account.GoogleProfile;
@@ -85,6 +86,9 @@ class ModuleManagementTest {
 
     @Autowired
     ActivityLogs activityLogs;
+
+    @Autowired
+    AccessRecheck recheck;
 
     @Autowired
     ApplicationEventPublisher publisher;
@@ -161,8 +165,8 @@ class ModuleManagementTest {
 
         setTeam(FakeTeamModule.KEY, true);
         ModuleRegistry withoutFakes = new ModuleRegistry(List.of());
-        ModuleService removed = new ModuleService(withoutFakes, new ModuleStateStore(jdbc), activityLogs, publisher,
-                Clock.systemUTC());
+        ModuleService removed = new ModuleService(withoutFakes, new ModuleStateStore(jdbc), recheck, activityLogs,
+                publisher, Clock.systemUTC());
         ModuleSwitch removedSwitch = new JdbcModuleSwitch(withoutFakes, jdbc);
         assertThat(removed.listOrg(UUID.fromString(orgId))).isEmpty();
         assertThat(removed.enabledTeamModules(UUID.fromString(teamId))).isEmpty();

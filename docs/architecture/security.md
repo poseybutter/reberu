@@ -1,7 +1,7 @@
 # 보안 설계
 
-> 버전: v0.17.0\
-> 수정일: 2026-12-03
+> 버전: v0.18.0\
+> 수정일: 2026-12-09
 
 reberu의 보안 요구사항과 검증 기준을 정한다. 요구사항 ID 접두어는 `SEC`다. 테넌시·멤버십 규칙은 [architecture/tenancy.md](tenancy.md), 실시간 채널 규칙은 [architecture/realtime.md](realtime.md)를 따른다.
 
@@ -260,6 +260,7 @@ flowchart TD
 | SEC-AUTHZ-11 | "마지막 조직 관리자", "마지막 팀 관리자"를 없애는 변경은 거부한다. 동시에 두 요청이 와도 지켜지도록 잠금 또는 조건부 갱신으로 처리한다 | 필수 |
 | SEC-AUTHZ-12 | 화면에서 숨긴 버튼과 별개로 서버가 모든 권한을 다시 확인한다 | 필수 |
 | SEC-AUTHZ-14 | 정해진 때 작업(`@Scheduled`)은 어떤 사용자의 권한이나 세션으로도 돌지 않는다. 요청 문맥 없이 돌며, 바꾸는 행은 조직·팀 ID와 상태 조건으로 좁힌다. 서버가 여러 대일 때는 잠금(`JobLocks`)을 잡거나, 같은 조건의 갱신·삭제라 겹쳐도 결과가 같아야 한다. 작업 목록과 각 작업의 처리 방식은 [operations/release-checklist.md](../operations/release-checklist.md)에 적고 `ScheduledJobsTest`가 코드와 대조한다 | 필수 |
+| SEC-AUTHZ-15 | 쓰기 권한은 요청 앞단의 판정만 믿지 않는다. 조직·팀 데이터를 바꾸는 서비스는 행을 잠근 뒤 요청자의 멤버십과 역할을 다시 읽어 판정한다. 판정과 잠금 사이에 강등·내보내기·정지된 요청자는 옛 권한으로 쓸 수 없다([architecture/tenancy.md](tenancy.md) TEN-CTX-10) | 필수 |
 
 ### 9.2 권한 판정 순서
 
@@ -537,6 +538,7 @@ flowchart TD
 | T-XSS-SANITIZE | 서식 있는 글의 스크립트·이벤트 속성·위험 스킴 제거 | SEC-INPUT-04, 05 |
 | T-INPUT-LIMIT | 길이 상한·본문 크기 상한 | SEC-INPUT-01, 03 |
 | T-AUTHZ-TASK | 담당자·관리자 수정 권한, 팀 밖 담당자 지정 거부 | SEC-AUTHZ-10 |
+| T-AUTHZ-RELOCK | 판정과 잠금 사이에 강등·조직 관리자 권한 회수·내보내기·정지·손님 기한 지남이 생기면 잠근 뒤 다시 판정해 `403`·`404`, 데이터와 활동 기록 그대로 | SEC-AUTHZ-15 |
 
 #### v0.3 보안 테스트
 

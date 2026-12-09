@@ -10,6 +10,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import reberu.core.access.AccessRecheck;
 import reberu.core.access.MembershipDirectory;
 import reberu.core.account.Accounts;
 import reberu.core.audit.ActivityLogs;
@@ -30,10 +31,10 @@ class ProjectConfiguration {
 
     @Bean
     ProjectService projectService(ProjectRepository projects, ProjectMemberRepository members,
-            ProjectFieldValueRepository values, TeamLocks teamLocks, TeamFields teamFields,
+            ProjectFieldValueRepository values, TeamLocks teamLocks, AccessRecheck recheck, TeamFields teamFields,
             MembershipDirectory directory, Accounts accounts, ActivityLogs activityLogs, CursorCodec cursors,
             JdbcClient jdbc, ProjectTaskCounts taskCounts, ProjectProperties properties) {
-        return new ProjectService(projects, members, values, teamLocks, teamFields, directory, accounts,
+        return new ProjectService(projects, members, values, teamLocks, recheck, teamFields, directory, accounts,
                 activityLogs, cursors, jdbc, taskCounts, properties, Clock.systemUTC());
     }
 

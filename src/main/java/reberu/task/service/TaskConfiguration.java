@@ -9,6 +9,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import reberu.core.access.AccessRecheck;
 import reberu.core.access.MembershipDirectory;
 import reberu.core.account.Accounts;
 import reberu.core.audit.ActivityLogs;
@@ -29,11 +30,12 @@ class TaskConfiguration {
 
     @Bean
     TaskService taskService(TaskRepository tasks, TaskItemRepository items, TaskLabelLinkRepository labelLinks,
-            TaskFieldValueRepository values, Projects projects, TeamLocks teamLocks, TeamFields teamFields,
-            TeamLabels teamLabels, MembershipDirectory directory, Accounts accounts, ActivityLogs activityLogs,
-            ApplicationEventPublisher events, CursorCodec cursors, JdbcClient jdbc, TaskProperties properties) {
-        return new TaskService(tasks, items, labelLinks, values, projects, teamLocks, teamFields, teamLabels,
-                directory, accounts, activityLogs, events, cursors, jdbc, properties, Clock.systemUTC());
+            TaskFieldValueRepository values, Projects projects, TeamLocks teamLocks, AccessRecheck recheck,
+            TeamFields teamFields, TeamLabels teamLabels, MembershipDirectory directory, Accounts accounts,
+            ActivityLogs activityLogs, ApplicationEventPublisher events, CursorCodec cursors, JdbcClient jdbc,
+            TaskProperties properties) {
+        return new TaskService(tasks, items, labelLinks, values, projects, teamLocks, recheck, teamFields,
+                teamLabels, directory, accounts, activityLogs, events, cursors, jdbc, properties, Clock.systemUTC());
     }
 
     @Bean
