@@ -38,6 +38,7 @@ import reberu.core.tenancy.TeamFields;
 import reberu.core.tenancy.TeamFields.CustomField;
 import reberu.core.tenancy.TeamFields.Kind;
 import reberu.core.tenancy.TeamLocks;
+import reberu.project.ProjectTaskCounts;
 import reberu.project.Projects.State;
 import reberu.project.entity.Project;
 import reberu.project.entity.Project.Details;
@@ -71,13 +72,14 @@ public class ProjectService {
     private final ActivityLogs activityLogs;
     private final CursorCodec cursors;
     private final JdbcClient jdbc;
+    private final ProjectTaskCounts taskCounts;
     private final ProjectProperties properties;
     private final Clock clock;
 
     ProjectService(ProjectRepository projects, ProjectMemberRepository members, ProjectFieldValueRepository values,
             TeamLocks teamLocks, TeamFields teamFields, MembershipDirectory directory, Accounts accounts,
-            ActivityLogs activityLogs, CursorCodec cursors, JdbcClient jdbc, ProjectProperties properties,
-            Clock clock) {
+            ActivityLogs activityLogs, CursorCodec cursors, JdbcClient jdbc, ProjectTaskCounts taskCounts,
+            ProjectProperties properties, Clock clock) {
         this.projects = projects;
         this.members = members;
         this.values = values;
@@ -88,6 +90,7 @@ public class ProjectService {
         this.activityLogs = activityLogs;
         this.cursors = cursors;
         this.jdbc = jdbc;
+        this.taskCounts = taskCounts;
         this.properties = properties;
         this.clock = clock;
     }
@@ -142,9 +145,11 @@ public class ProjectService {
         List<Row> page = rows.size() > limit ? rows.subList(0, limit) : rows;
         Map<UUID, AccountProfile> profiles = accounts.profiles(page.stream().map(Row::leadId)
                 .filter(Objects::nonNull).toList());
+        Map<UUID, Integer> counts = taskCounts.counts(teamId, page.stream().map(row -> UUID.fromString(row.id()))
+                .toList());
         List<ProjectSummary> items = page.stream().map(row -> new ProjectSummary(UUID.fromString(row.id()),
-                row.name(), row.leadId(), displayName(profiles, row.leadId()), row.memberCount(), row.state(),
-                row.version())).toList();
+                row.name(), row.leadId(), displayName(profiles, row.leadId()), row.memberCount(),
+                counts.getOrDefault(UUID.fromString(row.id()), 0), row.state(), row.version())).toList();
         if (rows.size() <= limit) {
             return new CursorPage<>(items, null);
         }
@@ -475,8 +480,8 @@ public class ProjectService {
     public record FieldInput(UUID fieldId, String value) {
     }
 
-    public record ProjectSummary(UUID id, String name, UUID leadId, String leadName, int memberCount, State state,
-            int version) {
+    public record ProjectSummary(UUID id, String name, UUID leadId, String leadName, int memberCount, int taskCount,
+            State state, int version) {
     }
 
     public record ProjectView(UUID id, String name, String description, UUID leadId, String leadName,

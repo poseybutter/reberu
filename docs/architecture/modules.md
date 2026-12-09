@@ -1,7 +1,7 @@
 # 모듈 구조
 
-> 버전: v0.10.0\
-> 수정일: 2026-12-02
+> 버전: v0.11.0\
+> 수정일: 2026-12-08
 
 백엔드 코드를 core, 고정 기능, 모듈로 나누는 경계와 의존 방향, 모듈 사이의 소통 방식, 모듈 계약, 경계 검증을 정한다. 기능 구성은 [product/overview.md](../product/overview.md) §5, 모듈 활성화 규칙은 [architecture/tenancy.md](tenancy.md) §13, 결정의 근거는 [ADR-0002](../adr/0002-core-and-modules.md), [ADR-0014](../adr/0014-module-architecture.md), [ADR-0016](../adr/0016-spring-modulith-events.md)을 따른다. 요구사항 ID 접두어는 `ARCH`다.
 
@@ -81,7 +81,7 @@ reberu/
 
 | 고정 기능 사이 허용 쌍 | 이유 |
 | --- | --- |
-| task → project | 업무는 반드시 프로젝트에 속한다. 프로젝트 존재·보관 여부를 조회한다 |
+| task → project | 업무는 반드시 프로젝트에 속한다. 프로젝트 존재·보관 여부와 이름을 조회한다. 프로젝트 목록의 업무 수는 project가 정한 조회 인터페이스(`ProjectTaskCounts`)를 task가 구현해 채운다. project는 task를 부르지 않는다 |
 | report → task, attendance | 리포트는 업무와 출석을 모아 보여 준다(조회만) |
 | progression → (없음) | 성장은 이벤트만 듣는다. 다른 기능을 부르지 않는다 |
 
@@ -187,7 +187,7 @@ sequenceDiagram
 
 | 이벤트 | 발행 | 구독 |
 | --- | --- | --- |
-| `TaskCompleted`, `TaskReopened`, `TaskDeleted` | task | progression(EXP 지급·회수), quest, realtime |
+| `TaskCompleted`(`orgId`, `teamId`, `taskId`, `assigneeId`, `priority`), `TaskReopened`(`orgId`, `teamId`, `taskId`), `TaskDeleted`(`orgId`, `teamId`, `taskId`, `DONE` 업무를 지울 때만) | task | progression(EXP 지급·회수), quest, realtime |
 | `TaskAssigned`, `TaskChanged` | task | notification 만들기, realtime |
 | `TodoChecked`, `TodoUnchecked` | todo | progression, quest |
 | `AttendanceRecorded` | attendance | progression(출석·연속 EXP), quest, realtime |
