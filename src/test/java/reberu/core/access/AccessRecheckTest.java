@@ -18,7 +18,9 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -33,6 +35,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import reberu.LockWaits;
 import reberu.TestcontainersConfiguration;
 import reberu.core.access.MembershipDirectory.Role;
 import reberu.core.account.Accounts;
@@ -78,6 +81,9 @@ class AccessRecheckTest {
 
     @Autowired
     PlatformTransactionManager transactionManager;
+
+    @Autowired
+    DataSource dataSource;
 
     @Autowired
     TaskService tasks;
@@ -249,10 +255,12 @@ class AccessRecheckTest {
         TeamContext judged = new TeamContext(team, org, teamAdmin, Role.TEAM_ADMIN, false, false);
         Held demotion = holdLocks(() -> setTeamRole(teamAdmin, "TEAM_MEMBER"));
 
-        CompletableFuture<ErrorCode> delete = startBlocked(() -> rejection(() -> tasks.delete(judged, taskId)),
+        CompletableFuture<ErrorCode> delete = startBlocked(() -> rejection(() -> tasks.delete(judged, taskId)), 1,
                 "tasks.delete 조직 행 대기");
         CompletableFuture<ErrorCode> archive = startBlocked(
-                () -> rejection(() -> projects.archive(org, team, project, teamAdmin)), "projects.archive 조직 행 대기");
+                () -> rejection(() -> projects.archive(org, team, project, teamAdmin)), 2,
+                "projects.archive 조직 행 대기");
+        assertThat(delete).as("tasks.delete 조직 행 대기").isNotDone();
         demotion.finish();
 
         assertThat(delete.get(30, TimeUnit.SECONDS)).isEqualTo(ErrorCode.FORBIDDEN_ACTION);
@@ -275,7 +283,7 @@ class AccessRecheckTest {
                         + " WHERE team_id = :team AND account_id = :account")
                 .param("team", team.toString()).param("account", member.toString()).update());
 
-        CompletableFuture<ErrorCode> delete = startBlocked(() -> rejection(() -> tasks.delete(judged, taskId)),
+        CompletableFuture<ErrorCode> delete = startBlocked(() -> rejection(() -> tasks.delete(judged, taskId)), 1,
                 "tasks.delete 조직 행 대기");
         leave.finish();
 
@@ -287,8 +295,10 @@ class AccessRecheckTest {
     private Held holdLocks(Runnable change) throws InterruptedException {
         CountDownLatch done = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        Thread holder = new Thread(() -> new TransactionTemplate(transactionManager).executeWithoutResult(
-                status -> {
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        Thread holder = new Thread(() -> {
+            try {
+                new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
                     jdbc.sql("SELECT state FROM organization WHERE id = :id FOR UPDATE")
                             .param("id", org.toString()).query(String.class).single();
                     jdbc.sql("SELECT state FROM team WHERE id = :id FOR UPDATE")
@@ -296,34 +306,39 @@ class AccessRecheckTest {
                     change.run();
                     done.countDown();
                     try {
-                        release.await(10, TimeUnit.SECONDS);
+                        if (!release.await(30, TimeUnit.SECONDS)) {
+                            throw new IllegalStateException("잠금 해제 신호 시간 초과");
+                        }
                     }
                     catch (InterruptedException interrupted) {
                         Thread.currentThread().interrupt();
+                        throw new IllegalStateException("잠금 해제 대기 중단", interrupted);
                     }
-                }));
+                });
+            }
+            catch (RuntimeException failed) {
+                failure.set(failed);
+            }
+        });
         holder.start();
-        assertThat(done.await(10, TimeUnit.SECONDS)).isTrue();
-        return new Held(holder, release);
+        assertThat(done.await(10, TimeUnit.SECONDS)).as("잠금 쥐기").isTrue();
+        return new Held(holder, release, failure);
     }
 
-    private static <T> CompletableFuture<T> startBlocked(Supplier<T> task, String label) throws InterruptedException {
-        CountDownLatch started = new CountDownLatch(1);
-        CompletableFuture<T> future = CompletableFuture.supplyAsync(() -> {
-            started.countDown();
-            return task.get();
-        }, runnable -> new Thread(runnable).start());
-        assertThat(started.await(10, TimeUnit.SECONDS)).as(label + " 시작").isTrue();
-        Thread.sleep(500);
-        assertThat(future.isDone()).as(label).isFalse();
+    private <T> CompletableFuture<T> startBlocked(Supplier<T> task, int waiters, String label)
+            throws InterruptedException {
+        CompletableFuture<T> future = CompletableFuture.supplyAsync(task, runnable -> new Thread(runnable).start());
+        LockWaits.await(dataSource, waiters, future, label);
         return future;
     }
 
-    private record Held(Thread holder, CountDownLatch release) {
+    private record Held(Thread holder, CountDownLatch release, AtomicReference<Throwable> failure) {
 
         void finish() throws InterruptedException {
             release.countDown();
-            holder.join();
+            holder.join(TimeUnit.SECONDS.toMillis(30));
+            assertThat(holder.isAlive()).as("잠금 쥔 트랜잭션 종료").isFalse();
+            assertThat(failure.get()).as("잠금 쥔 트랜잭션 커밋").isNull();
         }
 
     }
