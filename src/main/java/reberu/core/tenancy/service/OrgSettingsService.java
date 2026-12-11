@@ -9,6 +9,8 @@ import java.util.UUID;
 import java.util.function.Function;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
+import reberu.core.access.AccessLevel;
+import reberu.core.access.AccessRecheck;
 import reberu.core.access.OrgContext;
 import reberu.core.audit.ActivityEntry;
 import reberu.core.audit.ActivityLogs;
@@ -50,6 +52,7 @@ public class OrgSettingsService {
             new Field("invitationTtlDays", Settings::invitationTtlDays, true));
 
     private final OrganizationRepository organizations;
+    private final AccessRecheck recheck;
     private final OrgMembershipRepository orgMemberships;
     private final TeamMembershipRepository teamMemberships;
     private final InviteLinkService inviteLinks;
@@ -58,10 +61,12 @@ public class OrgSettingsService {
     private final JdbcClient jdbc;
     private final Clock clock;
 
-    OrgSettingsService(OrganizationRepository organizations, OrgMembershipRepository orgMemberships,
-            TeamMembershipRepository teamMemberships, InviteLinkService inviteLinks, NameRules nameRules,
+    OrgSettingsService(OrganizationRepository organizations, AccessRecheck recheck,
+            OrgMembershipRepository orgMemberships, TeamMembershipRepository teamMemberships,
+            InviteLinkService inviteLinks, NameRules nameRules,
             ActivityLogs activityLogs, JdbcClient jdbc, Clock clock) {
         this.organizations = organizations;
+        this.recheck = recheck;
         this.orgMemberships = orgMemberships;
         this.teamMemberships = teamMemberships;
         this.inviteLinks = inviteLinks;
@@ -114,6 +119,7 @@ public class OrgSettingsService {
     @Transactional
     public OrgSettings update(UUID orgId, UUID actorId, SettingsChange change) {
         Organization organization = organizations.findForUpdate(orgId).orElseThrow(OrgSettingsService::notFound);
+        recheck.org(orgId, actorId, AccessLevel.ORG_ADMIN);
         if (change.version() == null || change.version() != organization.version()) {
             throw new ReberuException(ErrorCode.VERSION_CONFLICT);
         }
@@ -136,6 +142,7 @@ public class OrgSettingsService {
     @Transactional
     public void archive(UUID orgId, UUID actorId) {
         Organization organization = organizations.findForUpdate(orgId).orElseThrow(OrgSettingsService::notFound);
+        recheck.org(orgId, actorId, AccessLevel.ORG_ADMIN);
         if (organization.state() == OrgState.ARCHIVED) {
             throw new ReberuException(ErrorCode.ALREADY_PROCESSED);
         }
@@ -166,6 +173,7 @@ public class OrgSettingsService {
     @Transactional
     public void restore(UUID orgId, UUID actorId) {
         Organization organization = organizations.findForUpdate(orgId).orElseThrow(OrgSettingsService::notFound);
+        recheck.org(orgId, actorId, AccessLevel.ORG_ADMIN);
         if (organization.ownerless()) {
             throw notFound();
         }

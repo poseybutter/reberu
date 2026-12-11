@@ -9,6 +9,7 @@ import org.testcontainers.mariadb.MariaDBContainer;
 import org.testcontainers.mysql.MySQLContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
+import org.testcontainers.utility.MountableFile;
 
 @TestConfiguration(proxyBeanMethods = false)
 public class TestcontainersConfiguration {
@@ -20,6 +21,11 @@ public class TestcontainersConfiguration {
         "--collation-server=utf8mb4_bin",
         "--log-bin-trust-function-creators=1"
     };
+
+    private static final MountableFile LOCK_WAITS_GRANT =
+            MountableFile.forClasspathResource("testcontainers/mysql-family-lock-waits.sql");
+
+    private static final String INIT_DIR = "/docker-entrypoint-initdb.d/";
 
     @Bean
     @ServiceConnection
@@ -58,12 +64,14 @@ public class TestcontainersConfiguration {
 
     private static MySQLContainer newMysqlContainer() {
         return new MySQLContainer(DockerImageName.parse("mysql:8.4"))
-                .withCommand(MYSQL_FAMILY_COMMAND);
+                .withCommand(MYSQL_FAMILY_COMMAND)
+                .withCopyFileToContainer(LOCK_WAITS_GRANT, INIT_DIR + "lock-waits.sql");
     }
 
     private static MariaDBContainer newMariadbContainer() {
         return new MariaDBContainer(DockerImageName.parse("mariadb:11.4"))
-                .withCommand(MYSQL_FAMILY_COMMAND);
+                .withCommand(MYSQL_FAMILY_COMMAND)
+                .withCopyFileToContainer(LOCK_WAITS_GRANT, INIT_DIR + "lock-waits.sql");
     }
 
 }

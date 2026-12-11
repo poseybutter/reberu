@@ -13,6 +13,8 @@ import java.util.regex.Pattern;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
+import reberu.core.access.AccessLevel;
+import reberu.core.access.AccessRecheck;
 import reberu.core.audit.ActivityEntry;
 import reberu.core.audit.ActivityLogs;
 import reberu.core.support.ErrorCode;
@@ -42,16 +44,18 @@ public class JobTypeService {
 
     private final JobTypeRepository jobTypes;
     private final StateLocks locks;
+    private final AccessRecheck recheck;
     private final NameRules nameRules;
     private final ActivityLogs activityLogs;
     private final JdbcClient jdbc;
     private final JsonMapper jsonMapper;
     private final Clock clock;
 
-    JobTypeService(JobTypeRepository jobTypes, StateLocks locks, NameRules nameRules,
+    JobTypeService(JobTypeRepository jobTypes, StateLocks locks, AccessRecheck recheck, NameRules nameRules,
             ActivityLogs activityLogs, JdbcClient jdbc, JsonMapper jsonMapper, Clock clock) {
         this.jobTypes = jobTypes;
         this.locks = locks;
+        this.recheck = recheck;
         this.nameRules = nameRules;
         this.activityLogs = activityLogs;
         this.jdbc = jdbc;
@@ -80,6 +84,7 @@ public class JobTypeService {
     @Transactional
     public UUID create(UUID orgId, UUID actorId, NewJobType input) {
         locks.activeOrg(orgId);
+        recheck.org(orgId, actorId, AccessLevel.ORG_ADMIN);
         List<FieldViolation> violations = new ArrayList<>();
         FieldViolation name = nameRules.checkName("name", input.name(), 1, NAME_MAX);
         String nameKey = name == null ? NameRules.nameKey(input.name()) : null;
@@ -111,6 +116,7 @@ public class JobTypeService {
     @Transactional
     public JobTypeView update(UUID orgId, UUID jobTypeId, UUID actorId, JobTypeChange change) {
         locks.activeOrg(orgId);
+        recheck.org(orgId, actorId, AccessLevel.ORG_ADMIN);
         JobType jobType = jobTypes.findForUpdate(orgId, jobTypeId).orElseThrow(JobTypeService::notFound);
         if (change.version() == null || change.version() != jobType.version()) {
             throw new ReberuException(ErrorCode.VERSION_CONFLICT);
@@ -164,6 +170,7 @@ public class JobTypeService {
     @Transactional
     public void hide(UUID orgId, UUID jobTypeId, UUID actorId) {
         locks.activeOrg(orgId);
+        recheck.org(orgId, actorId, AccessLevel.ORG_ADMIN);
         JobType jobType = jobTypes.findForUpdate(orgId, jobTypeId).orElseThrow(JobTypeService::notFound);
         if (jobType.hidden()) {
             throw new ReberuException(ErrorCode.ALREADY_PROCESSED);
@@ -176,6 +183,7 @@ public class JobTypeService {
     @Transactional
     public void unhide(UUID orgId, UUID jobTypeId, UUID actorId) {
         locks.activeOrg(orgId);
+        recheck.org(orgId, actorId, AccessLevel.ORG_ADMIN);
         JobType jobType = jobTypes.findForUpdate(orgId, jobTypeId).orElseThrow(JobTypeService::notFound);
         if (!jobType.hidden()) {
             throw new ReberuException(ErrorCode.ALREADY_PROCESSED);

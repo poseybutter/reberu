@@ -19,6 +19,8 @@ import java.util.regex.Pattern;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
+import reberu.core.access.AccessLevel;
+import reberu.core.access.AccessRecheck;
 import reberu.core.access.MembershipDirectory;
 import reberu.core.access.MembershipDirectory.Role;
 import reberu.core.access.TeamContext;
@@ -76,6 +78,7 @@ public class TaskService {
     private final TaskFieldValueRepository values;
     private final Projects projects;
     private final TeamLocks teamLocks;
+    private final AccessRecheck recheck;
     private final TeamFields teamFields;
     private final TeamLabels teamLabels;
     private final MembershipDirectory directory;
@@ -88,16 +91,17 @@ public class TaskService {
     private final Clock clock;
 
     TaskService(TaskRepository tasks, TaskItemRepository items, TaskLabelLinkRepository labelLinks,
-            TaskFieldValueRepository values, Projects projects, TeamLocks teamLocks, TeamFields teamFields,
-            TeamLabels teamLabels, MembershipDirectory directory, Accounts accounts, ActivityLogs activityLogs,
-            ApplicationEventPublisher events, CursorCodec cursors, JdbcClient jdbc, TaskProperties properties,
-            Clock clock) {
+            TaskFieldValueRepository values, Projects projects, TeamLocks teamLocks, AccessRecheck recheck,
+            TeamFields teamFields, TeamLabels teamLabels, MembershipDirectory directory, Accounts accounts,
+            ActivityLogs activityLogs, ApplicationEventPublisher events, CursorCodec cursors, JdbcClient jdbc,
+            TaskProperties properties, Clock clock) {
         this.tasks = tasks;
         this.items = items;
         this.labelLinks = labelLinks;
         this.values = values;
         this.projects = projects;
         this.teamLocks = teamLocks;
+        this.recheck = recheck;
         this.teamFields = teamFields;
         this.teamLabels = teamLabels;
         this.directory = directory;
@@ -219,8 +223,8 @@ public class TaskService {
     }
 
     @Transactional
-    public UUID create(TeamContext team, TaskInput input) {
-        teamLocks.lockActive(team.orgId(), team.teamId());
+    public UUID create(TeamContext requested, TaskInput input) {
+        TeamContext team = lock(requested);
         if (!manages(team) && !team.accountId().equals(input.assigneeId())) {
             throw forbidden();
         }
@@ -237,8 +241,8 @@ public class TaskService {
     }
 
     @Transactional
-    public TaskView update(TeamContext team, UUID taskId, Integer version, TaskInput input) {
-        teamLocks.lockActive(team.orgId(), team.teamId());
+    public TaskView update(TeamContext requested, UUID taskId, Integer version, TaskInput input) {
+        TeamContext team = lock(requested);
         Task task = writable(team, taskId);
         if (version == null || version != task.version()) {
             throw new ReberuException(ErrorCode.VERSION_CONFLICT);
@@ -269,8 +273,8 @@ public class TaskService {
     }
 
     @Transactional
-    public TaskView changeState(TeamContext team, UUID taskId, TaskState next) {
-        teamLocks.lockActive(team.orgId(), team.teamId());
+    public TaskView changeState(TeamContext requested, UUID taskId, TaskState next) {
+        TeamContext team = lock(requested);
         Task task = writable(team, taskId);
         TaskState previous = task.state();
         if (task.moveTo(next, clock.instant())) {
@@ -289,8 +293,8 @@ public class TaskService {
     }
 
     @Transactional
-    public void delete(TeamContext team, UUID taskId) {
-        teamLocks.lockActive(team.orgId(), team.teamId());
+    public void delete(TeamContext requested, UUID taskId) {
+        TeamContext team = lock(requested);
         Task task = writable(team, taskId);
         task.delete(clock.instant());
         tasks.saveAndFlush(task);
@@ -299,6 +303,11 @@ public class TaskService {
         if (task.state() == TaskState.DONE) {
             events.publishEvent(new TaskDeleted(team.orgId(), team.teamId(), taskId));
         }
+    }
+
+    private TeamContext lock(TeamContext requested) {
+        teamLocks.lockActive(requested.orgId(), requested.teamId());
+        return recheck.team(requested.orgId(), requested.teamId(), requested.accountId(), AccessLevel.TEAM_MEMBER);
     }
 
     private Task writable(TeamContext team, UUID taskId) {

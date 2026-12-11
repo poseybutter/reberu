@@ -7,6 +7,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import reberu.core.access.AccessRecheck;
 import reberu.core.access.ModuleSwitch;
 import reberu.core.audit.ActivityLogs;
 import reberu.core.module.ModuleDefinition;
@@ -25,9 +26,10 @@ class ModuleConfiguration {
     }
 
     @Bean
-    ModuleService moduleService(ModuleRegistry registry, JdbcClient jdbc, ActivityLogs activityLogs,
-            ApplicationEventPublisher events) {
-        return new ModuleService(registry, new ModuleStateStore(jdbc), activityLogs, events, Clock.systemUTC());
+    ModuleService moduleService(ModuleRegistry registry, JdbcClient jdbc, AccessRecheck recheck,
+            ActivityLogs activityLogs, ApplicationEventPublisher events) {
+        return new ModuleService(registry, new ModuleStateStore(jdbc), recheck, activityLogs, events,
+                Clock.systemUTC());
     }
 
 }

@@ -14,6 +14,8 @@ import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
+import reberu.core.access.AccessLevel;
+import reberu.core.access.AccessRecheck;
 import reberu.core.audit.ActivityEntry;
 import reberu.core.audit.ActivityLogs;
 import reberu.core.module.ModuleStates;
@@ -48,6 +50,7 @@ public class TeamService {
     private static final String NAME_KEY_CONSTRAINT = "team_org_id_name_key_key";
 
     private final StateLocks locks;
+    private final AccessRecheck recheck;
     private final TeamRepository teams;
     private final TeamMembershipRepository teamMemberships;
     private final TeamFieldService teamFields;
@@ -62,12 +65,13 @@ public class TeamService {
     private final JsonMapper jsonMapper;
     private final Clock clock;
 
-    TeamService(StateLocks locks, TeamRepository teams,
+    TeamService(StateLocks locks, AccessRecheck recheck, TeamRepository teams,
             TeamMembershipRepository teamMemberships, TeamFieldService teamFields, InviteLinkService inviteLinks,
             OrgMembershipRepository orgMemberships, JobTypeRepository jobTypes, NameRules nameRules,
             ActivityLogs activityLogs, ModuleStates moduleStates, CursorCodec cursors, JdbcClient jdbc,
             JsonMapper jsonMapper, Clock clock) {
         this.locks = locks;
+        this.recheck = recheck;
         this.teams = teams;
         this.teamMemberships = teamMemberships;
         this.teamFields = teamFields;
@@ -122,6 +126,7 @@ public class TeamService {
     @Transactional
     public UUID create(UUID orgId, UUID accountId, NewTeam input) {
         locks.activeOrg(orgId);
+        recheck.org(orgId, accountId, AccessLevel.ORG_ADMIN);
         List<FieldViolation> violations = new ArrayList<>();
         FieldViolation name = nameRules.checkName("name", input.name(), 1, Team.NAME_MAX);
         String nameKey = name == null ? NameRules.nameKey(input.name()) : null;
@@ -178,6 +183,7 @@ public class TeamService {
     @Transactional
     public void archive(UUID orgId, UUID teamId, UUID accountId) {
         locks.activeOrg(orgId);
+        recheck.org(orgId, accountId, AccessLevel.ORG_ADMIN);
         Team team = teams.findForUpdate(orgId, teamId).orElseThrow(TeamService::notFound);
         if (team.state() != TeamState.ACTIVE) {
             throw new ReberuException(ErrorCode.ALREADY_PROCESSED);
@@ -202,6 +208,7 @@ public class TeamService {
     @Transactional
     public void restore(UUID orgId, UUID teamId, UUID accountId, UUID newAdminAccountId) {
         locks.activeOrg(orgId);
+        recheck.org(orgId, accountId, AccessLevel.ORG_ADMIN);
         Team team = teams.findForUpdate(orgId, teamId).orElseThrow(TeamService::notFound);
         if (team.state() != TeamState.ARCHIVED) {
             throw new ReberuException(ErrorCode.ALREADY_PROCESSED);

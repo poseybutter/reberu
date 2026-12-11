@@ -6,6 +6,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import reberu.core.access.AccessRecheck;
 import reberu.core.account.Accounts;
 import reberu.core.audit.ActivityLogs;
 import reberu.core.calendar.Workdays;
@@ -22,9 +23,11 @@ class CalendarConfiguration {
     }
 
     @Bean
-    HolidayService holidayService(OrgHolidayRepository holidays, Accounts accounts, ActivityLogs activityLogs,
-            ApplicationEventPublisher events, JdbcClient jdbc, CalendarProperties properties) {
-        return new HolidayService(holidays, accounts, activityLogs, events, jdbc, properties, Clock.systemUTC());
+    HolidayService holidayService(OrgHolidayRepository holidays, AccessRecheck recheck, Accounts accounts,
+            ActivityLogs activityLogs, ApplicationEventPublisher events, JdbcClient jdbc,
+            CalendarProperties properties) {
+        return new HolidayService(holidays, recheck, accounts, activityLogs, events, jdbc, properties,
+                Clock.systemUTC());
     }
 
 }

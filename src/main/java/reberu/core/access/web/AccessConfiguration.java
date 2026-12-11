@@ -14,28 +14,30 @@ import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+import reberu.core.access.AccessRecheck;
 import reberu.core.access.MembershipDirectory;
 import reberu.core.access.ModuleSwitch;
 
 @Configuration(proxyBeanMethods = false)
 class AccessConfiguration implements WebMvcConfigurer {
 
-    private final MembershipDirectory directory;
-    private final ModuleSwitch modules;
+    private final AccessDecider decider;
     private final Operators operators;
 
     AccessConfiguration(MembershipDirectory directory, ModuleSwitch modules,
             @Value("${reberu.operator.account-ids:}") List<String> operatorAccountIds) {
-        this.directory = directory;
-        this.modules = modules;
+        this.decider = new AccessDecider(directory, modules, Clock.systemUTC());
         this.operators = Operators.parse(operatorAccountIds);
     }
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(
-                        new AccessInterceptor(new AccessDecider(directory, modules, Clock.systemUTC()), operators))
-                .order(Ordered.HIGHEST_PRECEDENCE + 10);
+        registry.addInterceptor(new AccessInterceptor(decider, operators)).order(Ordered.HIGHEST_PRECEDENCE + 10);
+    }
+
+    @Bean
+    AccessRecheck accessRecheck() {
+        return new DirectoryAccessRecheck(decider);
     }
 
     @Override

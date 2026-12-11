@@ -14,6 +14,8 @@ import java.util.function.Function;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
+import reberu.core.access.AccessLevel;
+import reberu.core.access.AccessRecheck;
 import reberu.core.audit.ActivityEntry;
 import reberu.core.audit.ActivityLogs;
 import reberu.core.support.ErrorCode;
@@ -38,16 +40,18 @@ public class TeamSettingsService {
 
     private final TeamRepository teams;
     private final StateLocks locks;
+    private final AccessRecheck recheck;
     private final NameRules nameRules;
     private final ActivityLogs activityLogs;
     private final JdbcClient jdbc;
     private final JsonMapper jsonMapper;
     private final Clock clock;
 
-    TeamSettingsService(TeamRepository teams, StateLocks locks, NameRules nameRules, ActivityLogs activityLogs, JdbcClient jdbc,
-            JsonMapper jsonMapper, Clock clock) {
+    TeamSettingsService(TeamRepository teams, StateLocks locks, AccessRecheck recheck, NameRules nameRules,
+            ActivityLogs activityLogs, JdbcClient jdbc, JsonMapper jsonMapper, Clock clock) {
         this.teams = teams;
         this.locks = locks;
+        this.recheck = recheck;
         this.nameRules = nameRules;
         this.activityLogs = activityLogs;
         this.jdbc = jdbc;
@@ -87,6 +91,7 @@ public class TeamSettingsService {
     @Transactional
     public TeamSettings update(UUID orgId, UUID teamId, UUID actorId, SettingsChange change) {
         Team team = locks.activeTeam(orgId, teamId);
+        recheck.team(orgId, teamId, actorId, AccessLevel.TEAM_ADMIN);
         if (change.version() == null || change.version() != team.version()) {
             throw new ReberuException(ErrorCode.VERSION_CONFLICT);
         }

@@ -10,6 +10,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
+import reberu.core.access.AccessRecheck;
 import reberu.core.access.MembershipDirectory;
 import reberu.core.account.Accounts;
 import reberu.core.audit.ActivityLogs;
@@ -69,15 +70,16 @@ class TenancyConfiguration {
     }
 
     @Bean
-    TeamFieldService teamFieldService(StateLocks locks, TeamTaskLabelRepository labels,
+    TeamFieldService teamFieldService(StateLocks locks, AccessRecheck recheck, TeamTaskLabelRepository labels,
             TeamCustomFieldRepository fields, NameRules nameRules, ActivityLogs activityLogs) {
-        return new TeamFieldService(locks, labels, fields, nameRules, activityLogs, Clock.systemUTC());
+        return new TeamFieldService(locks, recheck, labels, fields, nameRules, activityLogs, Clock.systemUTC());
     }
 
     @Bean
-    TeamSettingsService teamSettingsService(TeamRepository teams, StateLocks locks, NameRules nameRules,
-            ActivityLogs activityLogs, JdbcClient jdbc, JsonMapper jsonMapper) {
-        return new TeamSettingsService(teams, locks, nameRules, activityLogs, jdbc, jsonMapper, Clock.systemUTC());
+    TeamSettingsService teamSettingsService(TeamRepository teams, StateLocks locks, AccessRecheck recheck,
+            NameRules nameRules, ActivityLogs activityLogs, JdbcClient jdbc, JsonMapper jsonMapper) {
+        return new TeamSettingsService(teams, locks, recheck, nameRules, activityLogs, jdbc, jsonMapper,
+                Clock.systemUTC());
     }
 
     @Bean
@@ -116,21 +118,21 @@ class TenancyConfiguration {
     }
 
     @Bean
-    TeamService teamService(StateLocks locks, TeamRepository teams,
+    TeamService teamService(StateLocks locks, AccessRecheck recheck, TeamRepository teams,
             TeamMembershipRepository teamMemberships, TeamFieldService teamFields, InviteLinkService inviteLinks,
             OrgMembershipRepository orgMemberships, JobTypeRepository jobTypes, NameRules nameRules,
             ActivityLogs activityLogs, ModuleStates moduleStates, CursorCodec cursors, JdbcClient jdbc,
             JsonMapper jsonMapper) {
-        return new TeamService(locks, teams, teamMemberships, teamFields, inviteLinks, orgMemberships, jobTypes,
-                nameRules, activityLogs, moduleStates, cursors, jdbc, jsonMapper, Clock.systemUTC());
+        return new TeamService(locks, recheck, teams, teamMemberships, teamFields, inviteLinks, orgMemberships,
+                jobTypes, nameRules, activityLogs, moduleStates, cursors, jdbc, jsonMapper, Clock.systemUTC());
     }
 
     @Bean
-    OrgSettingsService orgSettingsService(OrganizationRepository organizations,
+    OrgSettingsService orgSettingsService(OrganizationRepository organizations, AccessRecheck recheck,
             OrgMembershipRepository orgMemberships, TeamMembershipRepository teamMemberships,
             InviteLinkService inviteLinks, NameRules nameRules, ActivityLogs activityLogs, JdbcClient jdbc) {
-        return new OrgSettingsService(organizations, orgMemberships, teamMemberships, inviteLinks, nameRules,
-                activityLogs, jdbc, Clock.systemUTC());
+        return new OrgSettingsService(organizations, recheck, orgMemberships, teamMemberships, inviteLinks,
+                nameRules, activityLogs, jdbc, Clock.systemUTC());
     }
 
     @Bean
@@ -158,9 +160,9 @@ class TenancyConfiguration {
     }
 
     @Bean
-    JobTypeService jobTypeService(JobTypeRepository jobTypes, StateLocks locks, NameRules nameRules,
-            ActivityLogs activityLogs, JdbcClient jdbc, JsonMapper jsonMapper) {
-        return new JobTypeService(jobTypes, locks, nameRules, activityLogs, jdbc, jsonMapper,
+    JobTypeService jobTypeService(JobTypeRepository jobTypes, StateLocks locks, AccessRecheck recheck,
+            NameRules nameRules, ActivityLogs activityLogs, JdbcClient jdbc, JsonMapper jsonMapper) {
+        return new JobTypeService(jobTypes, locks, recheck, nameRules, activityLogs, jdbc, jsonMapper,
                 Clock.systemUTC());
     }
 
