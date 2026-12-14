@@ -163,8 +163,8 @@ public class TodoService {
         TeamContext team = lock(requested);
         List<Todo> current = todos.findDayForUpdate(team.teamId(), team.accountId(), day);
         Map<UUID, Todo> byId = current.stream().collect(Collectors.toMap(Todo::id, Function.identity()));
-        if (todoIds == null || todoIds.size() != current.size() || new HashSet<>(todoIds).size() != todoIds.size()
-                || !byId.keySet().equals(Set.copyOf(todoIds))) {
+        if (todoIds == null || todoIds.contains(null) || todoIds.size() != current.size()
+                || new HashSet<>(todoIds).size() != todoIds.size() || !byId.keySet().equals(Set.copyOf(todoIds))) {
             throw new ReberuException(ErrorCode.INVALID_REQUEST,
                     List.of(new FieldViolation("todoIds", FieldReason.NOT_ALLOWED_VALUE)));
         }

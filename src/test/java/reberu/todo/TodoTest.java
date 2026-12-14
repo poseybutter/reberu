@@ -15,6 +15,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -439,6 +440,8 @@ class TodoTest {
                 .containsExactly("todoIds:NOT_ALLOWED_VALUE");
         assertThat(fields(reorder(today, List.of(c, a, a), member))).containsExactly("todoIds:NOT_ALLOWED_VALUE");
         assertThat(fields(reorder(today, List.of(c, a, others), member)))
+                .containsExactly("todoIds:NOT_ALLOWED_VALUE");
+        assertThat(fields(reorder(today, Arrays.asList(c, a, null), member)))
                 .containsExactly("todoIds:NOT_ALLOWED_VALUE");
         assertThat(fields(reorder(today.plusDays(1), List.of(c, a, b), member)))
                 .containsExactly("todoIds:NOT_ALLOWED_VALUE");
