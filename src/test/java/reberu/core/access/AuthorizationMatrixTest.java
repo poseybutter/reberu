@@ -59,7 +59,7 @@ class AuthorizationMatrixTest {
 
     private static final Path TENANCY_DOC = Path.of("docs/architecture/tenancy.md");
     private static final List<String> STAGES = List.of("v0.1", "v0.2");
-    private static final Set<String> NOT_BUILT = Set.of("오늘의 할 일, 출석, 현재 상태");
+    private static final Set<String> NOT_BUILT = Set.of("출석, 현재 상태");
     private static final String PROBE = "X-Matrix-Probe";
     private static final String PASSED = "X-Matrix-Passed";
     private static final UUID OPERATOR = UUID.fromString("00000000-0000-7000-8000-00000000a001");
@@ -140,6 +140,11 @@ class AuthorizationMatrixTest {
                 "PATCH /api/teams/{teamId}/projects/{projectId}",
                 "POST /api/teams/{teamId}/projects/{projectId}/archive",
                 "POST /api/teams/{teamId}/projects/{projectId}/restore");
+        row("오늘의 할 일", "GET /api/teams/{teamId}/todos", "GET /api/teams/{teamId}/todos/overdue",
+                "POST /api/teams/{teamId}/todos", "PATCH /api/teams/{teamId}/todos/{todoId}",
+                "PUT /api/teams/{teamId}/todos/{todoId}/done", "PUT /api/teams/{teamId}/todos/order",
+                "POST /api/teams/{teamId}/todos/{todoId}/move-to-today",
+                "DELETE /api/teams/{teamId}/todos/{todoId}");
         row("공개 팀 가입 요청", "POST /api/orgs/{orgId}/teams/{teamId}/join");
         ROWS.put(LEAVE, LEAVE_ENDPOINTS);
     }

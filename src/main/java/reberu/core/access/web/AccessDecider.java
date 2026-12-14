@@ -118,6 +118,7 @@ class AccessDecider {
     private static boolean allowed(AccessLevel level, Role role, boolean orgAdmin) {
         return switch (level) {
             case TEAM_VIEWER -> true;
+            case TEAM_MEMBERSHIP -> role != null;
             case TEAM_MEMBER -> orgAdmin || role == Role.TEAM_MEMBER || role == Role.TEAM_ADMIN;
             case TEAM_ADMIN -> orgAdmin || role == Role.TEAM_ADMIN;
             default -> throw new IllegalStateException("팀 권한 수준 아님: " + level);
