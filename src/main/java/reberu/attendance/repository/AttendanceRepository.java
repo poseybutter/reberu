@@ -1,0 +1,18 @@
+package reberu.attendance.repository;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.data.repository.Repository;
+import reberu.attendance.entity.Attendance;
+
+public interface AttendanceRepository extends Repository<Attendance, UUID> {
+
+    Attendance saveAndFlush(Attendance attendance);
+
+    boolean existsByTeamIdAndAccountIdAndWorkday(UUID teamId, UUID accountId, LocalDate workday);
+
+    List<Attendance> findByTeamIdAndAccountIdAndWorkdayBetweenOrderByWorkday(UUID teamId, UUID accountId,
+            LocalDate from, LocalDate to);
+
+}

@@ -84,6 +84,8 @@ reberu:
     base-url: ${APP_BASE_URL:http://localhost:8080}
     version: ${APP_VERSION:0.0.0}
     min-version: ${APP_MIN_VERSION:0.0.0}
+  attendance:
+    streak-thresholds: 3,5,20
   audit:
     retention: ${ACTIVITY_LOG_RETENTION:365d}
   calendar:
