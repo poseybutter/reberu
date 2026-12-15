@@ -3,6 +3,7 @@ package reberu.attendance;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.groups.Tuple.tuple;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -237,16 +238,22 @@ class AttendanceTest {
     @Test
     @DisplayName("RULE-ATT-06·07·13: 손님·읽기 전용도 팀 API 요청 뒤 하루 한 번 남고, 같은 날 다음 요청은 캐시로 DB에 쓰지 않음")
     void recordsGuestsAndViewersOncePerDay() throws Exception {
-        boolean workday = workdays.isWorkday(UUID.fromString(orgId), LocalDate.now(SEOUL));
+        LocalDate today = LocalDate.now(SEOUL);
+        boolean workday = workdays.isWorkday(UUID.fromString(orgId), today);
         String table = workday ? "attendance" : "attendance_offday_visit";
 
-        assertThat(perform(get("/api/teams/" + teamId + "/members"), viewer).getStatus()).isEqualTo(200);
-        assertThat(perform(get("/api/teams/" + teamId + "/tasks"), guest).getStatus()).isEqualTo(200);
+        int viewerStatus = perform(get("/api/teams/" + teamId + "/members"), viewer).getStatus();
+        int guestStatus = perform(get("/api/teams/" + teamId + "/tasks"), guest).getStatus();
+        assumeSameDay(today);
+        assertThat(viewerStatus).isEqualTo(200);
+        assertThat(guestStatus).isEqualTo(200);
         assertThat(count(table, viewer)).isEqualTo(1);
         assertThat(count(table, guest)).isEqualTo(1);
 
         jdbc.sql("DELETE FROM " + table).update();
-        assertThat(perform(get("/api/teams/" + teamId), viewer).getStatus()).isEqualTo(200);
+        int againStatus = perform(get("/api/teams/" + teamId), viewer).getStatus();
+        assumeSameDay(today);
+        assertThat(againStatus).isEqualTo(200);
         assertThat(count(table, viewer)).isZero();
     }
 
@@ -273,7 +280,9 @@ class AttendanceTest {
         LocalDate first = today.withDayOfMonth(1);
         insertAttendance(viewer, today);
 
-        JsonNode board = json(perform(get(path()), member), 200);
+        MockHttpServletResponse response = perform(get(path()), member);
+        assumeSameDay(today);
+        JsonNode board = json(response, 200);
 
         assertThat(board.get("from").asString()).isEqualTo(first.toString());
         assertThat(board.get("to").asString()).isEqualTo(first.plusMonths(1).minusDays(1).toString());
@@ -308,6 +317,7 @@ class AttendanceTest {
 
         Board kept = attendance.board(context(teamAdmin, Role.TEAM_ADMIN), null, null);
         Board broken = attendance.board(context(viewer, Role.VIEWER), null, null);
+        assumeSameDay(today);
 
         assertThat(kept.streak().current()).isEqualTo(4);
         assertThat(kept.streak().start()).isEqualTo(previous.minusDays(10));
@@ -317,6 +327,10 @@ class AttendanceTest {
 
     private String path() {
         return "/api/teams/" + teamId + "/attendance";
+    }
+
+    private static void assumeSameDay(LocalDate before) {
+        assumeTrue(before.equals(LocalDate.now(SEOUL)), "요청 사이에 조직 시간대 자정을 넘김");
     }
 
     private TeamContext context(UUID account, Role role) {
