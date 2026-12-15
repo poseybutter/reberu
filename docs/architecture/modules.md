@@ -1,7 +1,7 @@
 # 모듈 구조
 
-> 버전: v0.11.0\
-> 수정일: 2026-12-08
+> 버전: v0.12.0\
+> 수정일: 2026-12-15
 
 백엔드 코드를 core, 고정 기능, 모듈로 나누는 경계와 의존 방향, 모듈 사이의 소통 방식, 모듈 계약, 경계 검증을 정한다. 기능 구성은 [product/overview.md](../product/overview.md) §5, 모듈 활성화 규칙은 [architecture/tenancy.md](tenancy.md) §13, 결정의 근거는 [ADR-0002](../adr/0002-core-and-modules.md), [ADR-0014](../adr/0014-module-architecture.md), [ADR-0016](../adr/0016-spring-modulith-events.md)을 따른다. 요구사항 ID 접두어는 `ARCH`다.
 
@@ -190,7 +190,8 @@ sequenceDiagram
 | `TaskCompleted`(`orgId`, `teamId`, `taskId`, `assigneeId`, `priority`), `TaskReopened`(`orgId`, `teamId`, `taskId`), `TaskDeleted`(`orgId`, `teamId`, `taskId`, `DONE` 업무를 지울 때만) | task | progression(EXP 지급·회수), quest, realtime |
 | `TaskAssigned`, `TaskChanged` | task | notification 만들기, realtime |
 | `TodoChecked`, `TodoUnchecked` | todo | progression, quest |
-| `AttendanceRecorded` | attendance | progression(출석·연속 EXP), quest, realtime |
+| `AttendanceRecorded`(`orgId`, `teamId`, `accountId`, `workday`, `checkedInAt`, `streak`, `streakStart`) | attendance | progression(출석 EXP), quest, realtime |
+| `AttendanceStreakReached`(`orgId`, `teamId`, `accountId`, `streakStart`, `threshold`, `workday`) | attendance | progression(연속 보너스, 멱등 키는 팀·계정·구간 시작일·문턱) |
 | `LevelUp` | progression | notification, outbound(팀 대화방), realtime |
 | `PraiseSent` | praise | progression(받는 사람 EXP), notification, realtime |
 | `RestEnded` | healing | progression(업적만, EXP 없음), quest |

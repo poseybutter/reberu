@@ -1,7 +1,7 @@
 # 도메인 모델
 
-> 버전: v0.24.0\
-> 수정일: 2026-12-14
+> 버전: v0.25.0\
+> 수정일: 2026-12-15
 
 엔티티, 관계, 제약, 소속, 멱등 키를 정한다. 논리 모델이며 실제 DDL은 Flyway 마이그레이션에서 쓴다. 규칙의 근거는 [domain/rules.md](rules.md), 상태 전이는 [architecture/tenancy.md](../architecture/tenancy.md) §5, DB 이식성은 [architecture/tenancy.md](../architecture/tenancy.md) §11.4, 단위와 패키지는 [architecture/modules.md](../architecture/modules.md) §3을 따른다. 요구사항 ID 접두어는 `DOM`이다.
 
@@ -592,13 +592,14 @@ erDiagram
 
 | 필드 | 타입 | 필수 | 설명 |
 | --- | --- | --- | --- |
+| `id` | `UUID` | ○ | |
 | `team_id`, `account_id` | `UUID` | ○ | |
 | `workday` | `LOCAL_DATE` | ○ | 조직 시간대 근무일 |
 | `checked_in_at` | `UTC_TIMESTAMP` | ○ | RULE-ATT-02 |
 
 - 유일: (`team_id`, `account_id`, `workday`)(RULE-ATT-01).
-- `attendance_offday_visit`: (`team_id`, `account_id`, `day`) 유일, `first_visit_at`(RULE-ATT-03).
-- `attendance_streak`: (`team_id`, `account_id`) 유일, `current_streak` `INT`, `streak_start` `LOCAL_DATE`, `last_workday` `LOCAL_DATE`, `longest_in_season` `INT`. 출석 기록으로 다시 만들 수 있는 캐시다(RULE-ATT-09).
+- `attendance_offday_visit`(추가만): `id`, (`team_id`, `account_id`, `day`) 유일, `first_visit_at`(RULE-ATT-03).
+- `attendance_streak`: `id`, (`team_id`, `account_id`) 유일, `current_streak` `INT`, `streak_start` `LOCAL_DATE`, `last_workday` `LOCAL_DATE`, `updated_at` `UTC_TIMESTAMP`. 출석 기록으로 다시 만들 수 있는 캐시다(RULE-ATT-09). 시즌 최장 연속 출석은 시즌을 만들 때 더한다.
 
 ### exp_ledger (추가만)
 

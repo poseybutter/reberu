@@ -17,22 +17,27 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 import reberu.core.access.AccessRecheck;
 import reberu.core.access.MembershipDirectory;
 import reberu.core.access.ModuleSwitch;
+import reberu.core.access.TeamVisits;
 
 @Configuration(proxyBeanMethods = false)
 class AccessConfiguration implements WebMvcConfigurer {
 
     private final AccessDecider decider;
     private final Operators operators;
+    private final ObjectProvider<TeamVisits> visits;
 
     AccessConfiguration(MembershipDirectory directory, ModuleSwitch modules,
-            @Value("${reberu.operator.account-ids:}") List<String> operatorAccountIds) {
+            @Value("${reberu.operator.account-ids:}") List<String> operatorAccountIds,
+            ObjectProvider<TeamVisits> visits) {
         this.decider = new AccessDecider(directory, modules, Clock.systemUTC());
         this.operators = Operators.parse(operatorAccountIds);
+        this.visits = visits;
     }
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(new AccessInterceptor(decider, operators)).order(Ordered.HIGHEST_PRECEDENCE + 10);
+        registry.addInterceptor(new AccessInterceptor(decider, operators, () -> visits.orderedStream().toList(),
+                Clock.systemUTC())).order(Ordered.HIGHEST_PRECEDENCE + 10);
     }
 
     @Bean
