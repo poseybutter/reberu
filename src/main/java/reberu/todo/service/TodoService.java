@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -163,7 +164,7 @@ public class TodoService {
         TeamContext team = lock(requested);
         List<Todo> current = todos.findDayForUpdate(team.teamId(), team.accountId(), day);
         Map<UUID, Todo> byId = current.stream().collect(Collectors.toMap(Todo::id, Function.identity()));
-        if (todoIds == null || todoIds.contains(null) || todoIds.size() != current.size()
+        if (todoIds == null || todoIds.stream().anyMatch(Objects::isNull) || todoIds.size() != current.size()
                 || new HashSet<>(todoIds).size() != todoIds.size() || !byId.keySet().equals(Set.copyOf(todoIds))) {
             throw new ReberuException(ErrorCode.INVALID_REQUEST,
                     List.of(new FieldViolation("todoIds", FieldReason.NOT_ALLOWED_VALUE)));

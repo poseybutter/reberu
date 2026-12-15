@@ -1,6 +1,7 @@
 package reberu.todo;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -447,6 +448,16 @@ class TodoTest {
                 .containsExactly("todoIds:NOT_ALLOWED_VALUE");
         assertThat(ids(json(perform(get(path()), member), 200))).containsExactly(c, a, b);
         assertThat(json(reorder(today.plusDays(1), List.of(), member), 200).get("items")).isEmpty();
+
+        TeamContext judged = new TeamContext(UUID.fromString(teamId), UUID.fromString(orgId), member,
+                Role.TEAM_MEMBER, false, false);
+        assertThat(todos.reorder(judged, today.plusDays(2), List.of()).items()).isEmpty();
+        assertThat(todos.reorder(judged, today, List.of(UUID.fromString(b), UUID.fromString(a), UUID.fromString(c)))
+                .items()).extracting(TodoService.TodoView::id)
+                .containsExactly(UUID.fromString(b), UUID.fromString(a), UUID.fromString(c));
+        assertThatThrownBy(() -> todos.reorder(judged, today, List.of(UUID.fromString(a))))
+                .isInstanceOfSatisfying(ReberuException.class,
+                        e -> assertThat(e.code()).isEqualTo(ErrorCode.INVALID_REQUEST));
     }
 
     @Test
