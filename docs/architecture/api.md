@@ -1,13 +1,13 @@
 # API 목록
 
-> 버전: v0.28.0\
-> 수정일: 2026-12-08
+> 버전: v0.29.0\
+> 수정일: 2026-12-14
 
 브라우저가 부르는 REST API의 주소 체계, 공통 형식, v0.1 API 목록을 정한다. 권한 규칙은 [architecture/tenancy.md](tenancy.md) §9·§10, 보안 요구사항은 [architecture/security.md](security.md), 화면은 [product/screens.md](../product/screens.md), 엔티티는 [domain/model.md](../domain/model.md)를 따른다. 실시간 채널은 [architecture/realtime.md](realtime.md)가 맡는다. 요구사항 ID 접두어는 `API`다.
 
 ## 1. 범위
 
-- 다룬다: 주소 체계, 요청·응답 형식, 오류, 페이지, 동시성, 중복 요청, v0.1 API 목록(로그인, 계정, 가입, 조직·팀 관리, 모듈 켜고 끄기, 활동 기록, 운영자), 만든 v0.2 API(휴일 달력, 프로젝트, 업무).
+- 다룬다: 주소 체계, 요청·응답 형식, 오류, 페이지, 동시성, 중복 요청, v0.1 API 목록(로그인, 계정, 가입, 조직·팀 관리, 모듈 켜고 끄기, 활동 기록, 운영자), 만든 v0.2 API(휴일 달력, 프로젝트, 업무, 오늘의 할 일).
 - 다루지 않는다: 필드 하나하나의 검증 규칙(요청 DTO와 [architecture/security.md](security.md) §12.1), 실시간 메시지, 아직 만들지 않은 v0.2 이후 API(§10에 자리만 둔다).
 
 ## 2. 주소 체계
@@ -111,6 +111,7 @@
 | 조직 관리자 | 그 조직의 조직 관리자 |
 | 팀 멤버 | TeamContext 통과(그 팀 멤버십, 또는 조직 관리자) |
 | 팀원 | 그 팀의 `TEAM_MEMBER`·`TEAM_ADMIN` 또는 조직 관리자. 읽기 전용(`VIEWER`)은 안 된다 |
+| 팀 멤버십 | 그 팀의 팀 멤버십(`TEAM_ADMIN`·`TEAM_MEMBER`·`VIEWER`)만. 팀 멤버십 없이 조직 관리자로만 보는 사람은 `403 FORBIDDEN_ACTION` |
 | 팀 관리자 | 그 팀의 `TEAM_ADMIN` 또는 조직 관리자 |
 | 운영자 | 배포 설정(환경 변수)으로 정한 운영자 계정 |
 | 🔒 | 최근 인증 필요(SEC-SESS-10). 지났으면 `401 REAUTH_REQUIRED` |
@@ -288,12 +289,20 @@
 | `PATCH` | `/api/teams/{teamId}/tasks/{taskId}` | 업무 고치기. 본문은 `version`과 만들기의 칸이고, 보낸 본문으로 통째로 바꾼다. 고친 상세를 돌려준다 | 팀원 | `version` 필수, 어긋나면 `409 VERSION_CONFLICT`. 팀원은 자기가 담당자인 업무만, 담당자를 남에게 넘기면 `403 FORBIDDEN_ACTION` |
 | `PUT` | `/api/teams/{teamId}/tasks/{taskId}/state` | 상태 바꾸기. 본문 `state`. 바뀐 상세를 돌려준다(RULE-TASK-08) | 팀원 | 팀원은 자기가 담당자인 업무만 |
 | `DELETE` | `/api/teams/{teamId}/tasks/{taskId}` | 업무 지우기(소프트 삭제, RULE-TASK-06) | 팀원 | `204`. 팀원은 자기가 담당자인 업무만 |
+| `GET` | `/api/teams/{teamId}/todos` | 내 할 일(v0.2). 쿼리 `day`(`YYYY-MM-DD`, 기본은 조직 시간대의 오늘). 응답 `{ day, items }`, 항목마다 `id`, `day`, `content`, `done`, `doneOn`, `sortOrder`, `version`. 순서대로(RULE-TODO-01·06·08) | 팀 멤버십 | C3 |
+| `GET` | `/api/teams/{teamId}/todos/overdue` | 지난 할 일: 오늘보다 앞 날짜의 끝내지 않은 내 할 일. 항목은 위와 같다. 최근 날짜부터, 같은 날은 순서대로, 커서 페이지(§3.3, RULE-TODO-04) | 팀 멤버십 | C3 |
+| `POST` | `/api/teams/{teamId}/todos` | 할 일 만들기. 본문 `content`(1~200자, 줄바꿈 없음), `day`(선택, 오늘~30일 뒤). 그날 목록 끝에 붙는다. 응답 `{ todoId }`(RULE-TODO-02·08~10) | 팀 멤버십 | `201`, `Idempotency-Key`. 범위 밖 날짜 `400`(`day`), 그날 50개면 `409 LIMIT_EXCEEDED` |
+| `PATCH` | `/api/teams/{teamId}/todos/{todoId}` | 내용 고치기. 본문 `content`, `version`. 고친 할 일을 돌려준다(RULE-TODO-13) | 팀 멤버십 | `version` 필수, 어긋나면 `409 VERSION_CONFLICT` |
+| `PUT` | `/api/teams/{teamId}/todos/{todoId}/done` | 체크·해제. 본문 `done`. 바뀐 할 일을 돌려준다(RULE-TODO-12) | 팀 멤버십 | 같은 상태 `409 ALREADY_PROCESSED` |
+| `PUT` | `/api/teams/{teamId}/todos/order` | 순서 바꾸기. 본문 `day`, `todoIds`(그날 할 일 전체를 원하는 순서로). 그날 목록을 돌려준다(RULE-TODO-03·10) | 팀 멤버십 | 빠지거나 더 있거나 겹치면 `400`(`todoIds`) |
+| `POST` | `/api/teams/{teamId}/todos/{todoId}/move-to-today` | 오늘로 가져오기. 날짜를 오늘로 바꾸고 오늘 목록 끝에 붙인다. 바뀐 할 일을 돌려준다(RULE-TODO-04·11) | 팀 멤버십 | 끝낸 할 일·오늘이나 미래의 할 일 `409 ALREADY_PROCESSED`, 오늘 50개면 `409 LIMIT_EXCEEDED` |
+| `DELETE` | `/api/teams/{teamId}/todos/{todoId}` | 할 일 지우기(소프트 삭제). 체크된 할 일이면 회수한다(RULE-TODO-12) | 팀 멤버십 | `204` |
 
 | ID | 요구사항 | 수준 |
 | --- | --- | --- |
 | API-TADM-01 | 팀 API는 [architecture/tenancy.md](tenancy.md) §10의 순서로만 판정한다. 1~8단계 실패는 같은 `404`, 쓰기인데 보관 상태면 `409 READ_ONLY`, 볼 수 있는데 권한이 없으면 `403 FORBIDDEN_ACTION`이다 | 필수 |
 | API-TADM-02 | 팀원·읽기 전용이 관리 API(§9 표에서 권한이 팀 관리자인 것)를 부르면 `403 FORBIDDEN_ACTION`이다. 팀을 볼 수 있는 사용자이므로 `404`로 숨기지 않는다(TEN-CTX-07, [architecture/security.md](security.md) §9.2 H단계) | 필수 |
-| API-TADM-03 | 경로의 `accountId`, `linkId`, `invitationId`, `labelId`, `fieldId`, `projectId`, `taskId`는 늘 경로의 `teamId`와 함께 찾는다(TEN-ISO-02) | 필수 |
+| API-TADM-03 | 경로의 `accountId`, `linkId`, `invitationId`, `labelId`, `fieldId`, `projectId`, `taskId`, `todoId`는 늘 경로의 `teamId`와 함께 찾는다(TEN-ISO-02). `todoId`는 요청자 계정과도 함께 찾는다(RULE-TODO-06) | 필수 |
 
 ## 10. 이후 단계의 자리
 
@@ -301,7 +310,7 @@ v0.2 이후 API는 그 단계를 시작할 때 이 문서에 더한다. 주소�
 
 | 단계 | 자리 |
 | --- | --- |
-| v0.2 | `/api/teams/{teamId}/todos`, `/attendance`, `/progress` (휴일 달력은 §8, 프로젝트·업무는 §9) |
+| v0.2 | `/api/teams/{teamId}/attendance`, `/progress` (휴일 달력은 §8, 프로젝트·업무·할 일은 §9) |
 | v0.3 | `/api/teams/{teamId}/notifications`, `/reports`, `/api/me/notification-prefs`, 실시간 연결 주소([architecture/realtime.md](realtime.md)), 모듈 `praise`·`outbound` |
 | v0.4 이후 | 모듈 API(§11) |
 

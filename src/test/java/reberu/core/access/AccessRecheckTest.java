@@ -9,6 +9,7 @@ import fakemodule.FakeModules;
 import fakemodule.org.FakeOrgModule;
 import fakemodule.team.FakeTeamModule;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
@@ -53,6 +54,7 @@ import reberu.core.tenancy.service.TeamSettingsService;
 import reberu.project.service.ProjectService;
 import reberu.task.TaskState;
 import reberu.task.service.TaskService;
+import reberu.todo.service.TodoService;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -61,7 +63,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Import({TestcontainersConfiguration.class, FakeModules.class})
 class AccessRecheckTest {
 
-    private static final List<String> TABLES = List.of("task_field_value", "task_label_link", "task_item", "task",
+    private static final List<String> TABLES = List.of("todo", "task_field_value", "task_label_link", "task_item", "task",
             "project_field_value", "project_member", "project", "org_holiday", "team_module_state",
             "org_module_state", "org_activity_log", "team_activity_log", "team_custom_field", "team_task_label",
             "team_membership", "team", "job_type", "org_membership", "organization", "api_idempotency_key",
@@ -111,6 +113,9 @@ class AccessRecheckTest {
 
     @Autowired
     TeamService teams;
+
+    @Autowired
+    TodoService todos;
 
     private UUID orgAdmin;
     private UUID teamAdmin;
@@ -290,6 +295,33 @@ class AccessRecheckTest {
         assertThat(delete.get(30, TimeUnit.SECONDS)).isEqualTo(ErrorCode.NOT_FOUND);
         assertThat(count("SELECT COUNT(*) FROM task WHERE deleted_at IS NULL AND state = 'TODO'")).isEqualTo(1);
         assertThat(count("SELECT COUNT(*) FROM team_activity_log WHERE action = 'TASK_DELETED'")).isZero();
+    }
+
+    @Test
+    @DisplayName("TEN-CTX-10·T-AUTHZ-RELOCK·RULE-TODO-07:판정 뒤 팀에서 나간 조직 관리자는 할 일 쓰기 6개 모두 403, 조직 관리자가 아닌 팀원은 404, 할 일 그대로")
+    void rechecksTodoMembership() throws Exception {
+        insertTeamMembership(orgAdmin, "VIEWER", null);
+        UUID todoId = todos.create(new TeamContext(team, org, orgAdmin, Role.VIEWER, true, false), null, "아침 산책");
+        UUID any = UUID.randomUUID();
+        TeamContext judgedAdmin = new TeamContext(team, org, orgAdmin, Role.VIEWER, true, false);
+        TeamContext judgedMember = new TeamContext(team, org, member, Role.TEAM_MEMBER, false, false);
+        jdbc.sql("UPDATE team_membership SET state = 'LEFT' WHERE team_id = :team AND account_id IN (:accounts)")
+                .param("team", team.toString()).param("accounts", List.of(orgAdmin.toString(), member.toString()))
+                .update();
+
+        Map<String, Runnable> writes = new LinkedHashMap<>();
+        writes.put("할 일 만들기", () -> todos.create(judgedAdmin, null, "다시"));
+        writes.put("할 일 고치기", () -> todos.update(judgedAdmin, todoId, 0, "고침"));
+        writes.put("할 일 체크", () -> todos.setDone(judgedAdmin, todoId, true));
+        writes.put("할 일 가져오기", () -> todos.moveToToday(judgedAdmin, todoId));
+        writes.put("할 일 지우기", () -> todos.delete(judgedAdmin, todoId));
+        writes.put("할 일 순서 바꾸기", () -> todos.reorder(judgedAdmin, LocalDate.now(), List.of()));
+        writes.forEach((name, write) -> assertThat(rejection(write)).as(name).isEqualTo(ErrorCode.FORBIDDEN_ACTION));
+        assertThat(rejection(() -> todos.create(judgedMember, null, "나간 뒤"))).isEqualTo(ErrorCode.NOT_FOUND);
+        assertThat(rejection(() -> todos.delete(judgedMember, any))).isEqualTo(ErrorCode.NOT_FOUND);
+
+        assertThat(jdbc.sql("SELECT CONCAT(content, ':', version) FROM todo WHERE deleted_at IS NULL AND done = :no")
+                .param("no", false).query(String.class).list()).containsExactly("아침 산책:0");
     }
 
     private Held holdLocks(Runnable change) throws InterruptedException {

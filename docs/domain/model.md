@@ -1,7 +1,7 @@
 # 도메인 모델
 
-> 버전: v0.23.0\
-> 수정일: 2026-12-03
+> 버전: v0.24.0\
+> 수정일: 2026-12-14
 
 엔티티, 관계, 제약, 소속, 멱등 키를 정한다. 논리 모델이며 실제 DDL은 Flyway 마이그레이션에서 쓴다. 규칙의 근거는 [domain/rules.md](rules.md), 상태 전이는 [architecture/tenancy.md](../architecture/tenancy.md) §5, DB 이식성은 [architecture/tenancy.md](../architecture/tenancy.md) §11.4, 단위와 패키지는 [architecture/modules.md](../architecture/modules.md) §3을 따른다. 요구사항 ID 접두어는 `DOM`이다.
 
@@ -582,10 +582,11 @@ erDiagram
 | `content` | `TEXT(200)` | ○ | |
 | `done` | `BOOL` | ○ | |
 | `done_on` | `LOCAL_DATE` | | 체크한 날짜(하루 상한 판정, RULE-TODO-05) |
-| `sort_order` | `INT` | ○ | |
+| `sort_order` | `INT` | ○ | 그날 목록의 순서(RULE-TODO-10) |
 | `deleted_at` | `UTC_TIMESTAMP` | | |
+| `version` | `INT` | ○ | 잠금. 내용 고치기만 확인한다(RULE-TODO-13) |
 
-- 인덱스 후보: (`team_id`, `account_id`, `day`). 하루 50개(RULE-TODO-02).
+- 인덱스: (`team_id`, `account_id`, `day`). 하루 50개(RULE-TODO-02·09).
 
 ### attendance (추가만)
 

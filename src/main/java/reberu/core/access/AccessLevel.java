@@ -9,6 +9,7 @@ public enum AccessLevel {
     ORG_MEMBER(Scope.ORG),
     ORG_ADMIN(Scope.ORG),
     TEAM_VIEWER(Scope.TEAM),
+    TEAM_MEMBERSHIP(Scope.TEAM),
     TEAM_MEMBER(Scope.TEAM),
     TEAM_ADMIN(Scope.TEAM);
 

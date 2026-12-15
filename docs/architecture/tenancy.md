@@ -1,7 +1,7 @@
 # 테넌시·멤버십·권한
 
-> 버전: v0.34.0\
-> 수정일: 2026-12-09
+> 버전: v0.35.0\
+> 수정일: 2026-12-14
 
 배포, 조직, 팀, 계정, 멤버십의 구조와 상태 전이, 가입 흐름, 권한, 데이터 격리를 정한다. 도메인 모델과 인가 구현의 기준이다. 보안 세부(토큰, 세션, 요청 제한)는 [architecture/security.md](security.md), 용어는 [README.md](../README.md) §4를 따른다.
 
@@ -718,7 +718,8 @@ flowchart TD
 | 업무 고치기·지우기·상태 바꾸기 | | ○ | ○ | △ | | v0.2 | 팀원은 자기가 담당자인 업무 |
 | 프로젝트 만들기·고치기·보관 | | ○ | ○ | | | v0.2 | |
 | 리포트 공지 칸 쓰기 | | ○ | ○ | ○ | | v0.3 | 편집 마감 전 |
-| 오늘의 할 일, 출석, 현재 상태 | | | ○ | ○ | ○ | v0.2 | 팀 멤버십이 있어야 함 |
+| 오늘의 할 일 | | | ○ | ○ | ○ | v0.2 | 팀 멤버십이 있어야 함(`TEAM_MEMBERSHIP`), 자기 할 일만 |
+| 출석, 현재 상태 | | | ○ | ○ | ○ | v0.2 | 팀 멤버십이 있어야 함 |
 | 공개 팀 가입 요청 | | ○ | ○ | ○ | ○ | v0.1 | 구성원(`MEMBER`)만 |
 | 팀·조직 스스로 나가기 | | △ | △ | ○ | ○ | v0.1 | 마지막 관리자는 불가 |
 
@@ -754,7 +755,7 @@ flowchart TD
 | TEN-CTX-03 | 멤버십·역할·모듈 상태를 캐시하면, 상태가 바뀌는 즉시 캐시를 무효화한다. 무효화 전까지 옛 권한이 쓰이는 시간은 0이어야 한다(쓰기 전에 무효화) | 필수 |
 | TEN-CTX-04 | 모듈 코드는 확정된 지금 팀만 받는다. 모듈이 스스로 팀을 찾지 않는다 | 필수 |
 | TEN-CTX-05 | CSRF 실패(403), 최근 인증 필요(401 `REAUTH_REQUIRED`), 요청 제한(429)은 [architecture/security.md](security.md)를 따르며 1단계 전에 판정한다 | 필수 |
-| TEN-CTX-06 | 모든 `/api` 컨트롤러 메서드는 권한 수준 하나를 선언한다: `PUBLIC`, `SIGNUP_PENDING`, `ACCOUNT`(경로에 조직·팀 없음), `OPERATOR`(`/api/operator/` 경로, TEN-OPS-02), `ORG_MEMBER`·`ORG_ADMIN`(`{orgId}` 경로, 1~4단계), `TEAM_VIEWER`·`TEAM_MEMBER`·`TEAM_ADMIN`(`{teamId}` 경로, 1~6단계). 조직·팀 권한의 쓰기 API는 쓰기 표시를 함께 단다(9단계). 조직·팀 경로가 없는 권한(`PUBLIC`, `SIGNUP_PENDING`, `ACCOUNT`, `OPERATOR`)에는 9단계가 없어 쓰기 표시를 달지 않는다. 판정은 요청 본문을 읽기 전에 한다 | 필수 |
+| TEN-CTX-06 | 모든 `/api` 컨트롤러 메서드는 권한 수준 하나를 선언한다: `PUBLIC`, `SIGNUP_PENDING`, `ACCOUNT`(경로에 조직·팀 없음), `OPERATOR`(`/api/operator/` 경로, TEN-OPS-02), `ORG_MEMBER`·`ORG_ADMIN`(`{orgId}` 경로, 1~4단계), `TEAM_VIEWER`·`TEAM_MEMBERSHIP`·`TEAM_MEMBER`·`TEAM_ADMIN`(`{teamId}` 경로, 1~6단계). `TEAM_MEMBERSHIP`은 그 팀의 활동 중인 팀 멤버십(역할 무관)만 통과하고, 팀 멤버십 없이 조직 관리자로만 보는 사람은 10단계 `403 FORBIDDEN_ACTION`이다. 조직·팀 권한의 쓰기 API는 쓰기 표시를 함께 단다(9단계). 조직·팀 경로가 없는 권한(`PUBLIC`, `SIGNUP_PENDING`, `ACCOUNT`, `OPERATOR`)에는 9단계가 없어 쓰기 표시를 달지 않는다. 판정은 요청 본문을 읽기 전에 한다 | 필수 |
 | TEN-CTX-07 | 조직 수준에서 손님은 4단계에서 `404`다(TEN-GUEST-05). 예외는 [architecture/api.md](api.md) 표에 "손님 가능"으로 적은 `ORG_MEMBER` API뿐이며, 권한 선언에 손님 허용(`guestAllowed`)을 함께 단다. 손님 허용은 `ORG_MEMBER`의 읽기 API에만 달 수 있고(쓰기 표시와 함께 쓸 수 없다), 어기면 서버가 시작하지 않는다. 조직 구성원이 `ORG_ADMIN` API를, 팀 멤버가 자기 역할보다 높은 팀 API를 부르면 볼 수 있는 대상이므로 10단계 `403 FORBIDDEN_ACTION`이다 | 필수 |
 | TEN-CTX-08 | 조직 경로 아래 팀 자원(`/api/orgs/{orgId}/teams/{teamId}/...`)은 조직 컨텍스트를 확정한 뒤 "조직 식별자 + 팀 식별자"로 찾는다. 다른 조직의 팀이면 `404`다 | 필수 |
 | TEN-CTX-09 | 9단계는 잠그기 전의 판정이라 판정과 잠금 사이에 보관될 수 있다. 조직이나 팀의 데이터를 바꾸는 서비스는 조직 행 → 팀 행 → 바꿀 행 순서로 잠근 뒤(TEN-MEM-06) 조직(팀 데이터면 팀도)이 아직 `ACTIVE`인지 다시 보고, 아니면 `409 READ_ONLY`다. 다시 보기는 버전 확인보다 먼저 한다. 조직 상태를 바꾸는 보관·복원도 조직 행을 잠그므로 이 확인과 직렬화된다 | 필수 |
