@@ -3,13 +3,20 @@ package reberu.attendance;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.groups.Tuple.tuple;
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.reset;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static reberu.TestCsrf.csrfToken;
 
 import java.time.DayOfWeek;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -36,13 +43,16 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import reberu.TestcontainersConfiguration;
+import reberu.attendance.repository.AttendanceStreakRepository;
 import reberu.attendance.service.AttendanceService;
 import reberu.attendance.service.AttendanceService.Board;
 import reberu.attendance.service.AttendanceService.Outcome;
+import reberu.attendance.service.StreakRecalculation;
 import reberu.core.access.MembershipDirectory.Role;
 import reberu.core.access.TeamContext;
 import reberu.core.account.Accounts;
@@ -66,6 +76,8 @@ class AttendanceTest {
 
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
+    private static final Duration WAIT = Duration.ofSeconds(10);
+
     @Autowired
     MockMvc mockMvc;
 
@@ -86,6 +98,12 @@ class AttendanceTest {
 
     @Autowired
     Workdays workdays;
+
+    @Autowired
+    StreakRecalculation recalculation;
+
+    @MockitoSpyBean
+    AttendanceStreakRepository streakRepository;
 
     private UUID orgAdmin;
     private UUID teamAdmin;
@@ -325,6 +343,136 @@ class AttendanceTest {
         assertThat(broken.streak().start()).isNull();
     }
 
+    @Test
+    @DisplayName("RULE-TEST-10·RULE-ATT-10·12·20: 휴일을 넣으면 끊긴 구간이 이어지고 빼면 다시 갈라짐, 출석 기록은 그대로, 두 번 실행해도 같음")
+    void recalculatesStreakOnHolidayChange() {
+        TeamContext team = context(member, Role.TEAM_MEMBER);
+        for (String day : List.of("2027-03-01", "2027-03-02", "2027-03-04", "2027-03-05")) {
+            attendance.record(team, kst(day + "T09:00:00"));
+        }
+        assertThat(streak(member)).containsExactly(2, "2027-03-04", "2027-03-05");
+        UUID org = UUID.fromString(orgId);
+        LocalDate wednesday = LocalDate.parse("2027-03-03");
+
+        insertHoliday(wednesday);
+        recalculation.recalculate(org, wednesday);
+        recalculation.recalculate(org, wednesday);
+
+        assertThat(streak(member)).containsExactly(4, "2027-03-01", "2027-03-05");
+        assertThat(count("attendance", member)).isEqualTo(4);
+        assertThat(events.stream(AttendanceStreakReached.class))
+                .extracting(AttendanceStreakReached::threshold, reached -> reached.streakStart().toString(),
+                        AttendanceStreakReached::workday)
+                .containsExactly(tuple(3, "2027-03-01", LocalDate.parse("2027-03-04")));
+
+        jdbc.sql("DELETE FROM org_holiday").update();
+        recalculation.recalculate(org, wednesday);
+        recalculation.recalculate(org, wednesday);
+
+        assertThat(streak(member)).containsExactly(2, "2027-03-04", "2027-03-05");
+        assertThat(count("attendance", member)).isEqualTo(4);
+        assertThat(events.stream(AttendanceStreakReached.class)).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("RULE-ATT-10: 휴일 API로 넣고 빼면 이벤트를 받아 연속 출석이 다시 계산됨")
+    void recalculatesStreakFromHolidayApi() throws Exception {
+        TeamContext team = context(member, Role.TEAM_MEMBER);
+        for (String day : List.of("2027-03-02", "2027-03-04")) {
+            attendance.record(team, kst(day + "T09:00:00"));
+        }
+        assertThat(streak(member)).containsExactly(1, "2027-03-04", "2027-03-04");
+
+        String holidayId = json(perform(post("/api/orgs/" + orgId + "/holidays")
+                .header("Idempotency-Key", UUID.randomUUID().toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(jsonMapper.writeValueAsString(Map.of("day", "2027-03-03", "name", "쉬는 날"))), orgAdmin),
+                201).get("holidayId").asString();
+        await().atMost(WAIT).untilAsserted(() ->
+                assertThat(streak(member)).containsExactly(2, "2027-03-02", "2027-03-04"));
+
+        assertThat(perform(delete("/api/orgs/" + orgId + "/holidays/" + holidayId), orgAdmin).getStatus())
+                .isEqualTo(204);
+        await().atMost(WAIT).untilAsserted(() ->
+                assertThat(streak(member)).containsExactly(1, "2027-03-04", "2027-03-04"));
+        assertThat(count("attendance", member)).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("RULE-ATT-12·21: 한 팀 재계산이 실패해도 다른 팀은 반영되고, 실패는 다시 시도하도록 예외로 알림")
+    void isolatesTeamFailures() throws Exception {
+        String otherTeamId = createTeam("디자인 팀", teamAdmin);
+        LocalDate wednesday = LocalDate.parse("2027-03-03");
+        for (String team : List.of(teamId, otherTeamId)) {
+            for (String day : List.of("2027-03-02", "2027-03-04")) {
+                insertAttendance(team, teamAdmin, LocalDate.parse(day));
+            }
+            insertStreak(team, teamAdmin, 1, LocalDate.parse("2027-03-04"), LocalDate.parse("2027-03-04"));
+        }
+        insertHoliday(wednesday);
+        doThrow(new IllegalStateException("재계산 실패 시험")).when(streakRepository)
+                .findForUpdateSince(eq(UUID.fromString(teamId)), any());
+
+        assertThatThrownBy(() -> recalculation.recalculate(UUID.fromString(orgId), wednesday))
+                .isInstanceOf(IllegalStateException.class);
+
+        assertThat(streak(teamId, teamAdmin)).containsExactly(1, "2027-03-04", "2027-03-04");
+        assertThat(streak(otherTeamId, teamAdmin)).containsExactly(2, "2027-03-02", "2027-03-04");
+
+        reset(streakRepository);
+        recalculation.recalculate(UUID.fromString(orgId), wednesday);
+
+        assertThat(streak(teamId, teamAdmin)).containsExactly(2, "2027-03-02", "2027-03-04");
+        assertThat(streak(otherTeamId, teamAdmin)).containsExactly(2, "2027-03-02", "2027-03-04");
+    }
+
+    @Test
+    @DisplayName("RULE-ATT-09·19: 출석한 근무일이 모두 휴일이 되면 연속 출석 캐시를 지우고, 휴일을 빼면 다음 출석이 옛 기록까지 이어 셈")
+    void dropsStreakWithoutWorkdays() {
+        TeamContext team = context(member, Role.TEAM_MEMBER);
+        LocalDate wednesday = LocalDate.parse("2027-03-03");
+        attendance.record(team, kst("2027-03-03T09:00:00"));
+
+        insertHoliday(wednesday);
+        recalculation.recalculate(UUID.fromString(orgId), wednesday);
+
+        assertThat(count("attendance_streak", member)).isZero();
+        assertThat(count("attendance", member)).isEqualTo(1);
+        assertThat(attendance.board(team, wednesday, wednesday).streak().current()).isZero();
+
+        jdbc.sql("DELETE FROM org_holiday").update();
+        recalculation.recalculate(UUID.fromString(orgId), wednesday);
+        attendance.record(team, kst("2027-03-04T09:00:00"));
+
+        assertThat(streak(member)).containsExactly(2, "2027-03-03", "2027-03-04");
+    }
+
+    @Test
+    @DisplayName("RULE-ATT-18·20: 앞 근무일 출석이 늦게 기록되어도 연속 출석이 이어지고, 새로 넘은 문턱 이벤트를 냄")
+    void mergesLateRecord() {
+        TeamContext team = context(member, Role.TEAM_MEMBER);
+
+        attendance.record(team, kst("2027-03-02T00:00:01"));
+        attendance.record(team, kst("2027-03-01T23:59:59"));
+        assertThat(streak(member)).containsExactly(2, "2027-03-01", "2027-03-02");
+
+        attendance.record(team, kst("2027-03-04T09:00:00"));
+        attendance.record(team, kst("2027-03-03T23:59:59"));
+
+        assertThat(streak(member)).containsExactly(4, "2027-03-01", "2027-03-04");
+        assertThat(events.stream(AttendanceRecorded.class))
+                .extracting(AttendanceRecorded::workday, AttendanceRecorded::streak,
+                        recorded -> recorded.streakStart().toString())
+                .containsExactly(tuple(LocalDate.parse("2027-03-02"), 1, "2027-03-02"),
+                        tuple(LocalDate.parse("2027-03-01"), 1, "2027-03-01"),
+                        tuple(LocalDate.parse("2027-03-04"), 1, "2027-03-04"),
+                        tuple(LocalDate.parse("2027-03-03"), 3, "2027-03-01"));
+        assertThat(events.stream(AttendanceStreakReached.class))
+                .extracting(AttendanceStreakReached::threshold, reached -> reached.streakStart().toString(),
+                        AttendanceStreakReached::workday)
+                .containsExactly(tuple(3, "2027-03-01", LocalDate.parse("2027-03-03")));
+    }
+
     private String path() {
         return "/api/teams/" + teamId + "/attendance";
     }
@@ -352,8 +500,13 @@ class AttendanceTest {
     }
 
     private List<Object> streak(UUID account) {
+        return streak(teamId, account);
+    }
+
+    private List<Object> streak(String team, UUID account) {
         return jdbc.sql("SELECT current_streak, streak_start, last_workday FROM attendance_streak"
-                        + " WHERE account_id = :account").param("account", account.toString())
+                        + " WHERE team_id = :team AND account_id = :account").param("team", team)
+                .param("account", account.toString())
                 .query((rs, rowNum) -> List.<Object>of(rs.getInt(1), rs.getDate(2).toLocalDate().toString(),
                         rs.getDate(3).toLocalDate().toString()))
                 .single();
@@ -375,21 +528,29 @@ class AttendanceTest {
     }
 
     private void insertAttendance(UUID account, LocalDate day) {
+        insertAttendance(teamId, account, day);
+    }
+
+    private void insertAttendance(String team, UUID account, LocalDate day) {
         jdbc.sql("""
                         INSERT INTO attendance (id, team_id, account_id, workday, checked_in_at)
                         VALUES (:id, :team, :account, :day, :now)
                         """)
-                .param("id", UUID.randomUUID().toString()).param("team", teamId).param("account", account.toString())
+                .param("id", UUID.randomUUID().toString()).param("team", team).param("account", account.toString())
                 .param("day", day).param("now", LocalDateTime.now(ZoneOffset.UTC)).update();
     }
 
     private void insertStreak(UUID account, int current, LocalDate start, LocalDate last) {
+        insertStreak(teamId, account, current, start, last);
+    }
+
+    private void insertStreak(String team, UUID account, int current, LocalDate start, LocalDate last) {
         jdbc.sql("""
                         INSERT INTO attendance_streak (id, team_id, account_id, current_streak, streak_start,
                             last_workday, updated_at)
                         VALUES (:id, :team, :account, :current, :start, :last, :now)
                         """)
-                .param("id", UUID.randomUUID().toString()).param("team", teamId).param("account", account.toString())
+                .param("id", UUID.randomUUID().toString()).param("team", team).param("account", account.toString())
                 .param("current", current).param("start", start).param("last", last)
                 .param("now", LocalDateTime.now(ZoneOffset.UTC)).update();
     }

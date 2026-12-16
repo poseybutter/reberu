@@ -63,6 +63,25 @@ public class AttendanceStreak {
         updatedAt = at;
     }
 
+    public boolean replace(int current, LocalDate start, LocalDate last, Instant at) {
+        if (currentStreak == current && streakStart.equals(start) && lastWorkday.equals(last)) {
+            return false;
+        }
+        currentStreak = current;
+        streakStart = start;
+        lastWorkday = last;
+        updatedAt = at;
+        return true;
+    }
+
+    public UUID teamId() {
+        return teamId;
+    }
+
+    public UUID accountId() {
+        return accountId;
+    }
+
     public int currentStreak() {
         return currentStreak;
     }

@@ -3,6 +3,7 @@ package reberu.core.tenancy.service;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.ZoneId;
+import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.ApplicationEventPublisher;
@@ -20,6 +21,7 @@ import reberu.core.support.RateLimits;
 import reberu.core.tenancy.Deployment;
 import reberu.core.tenancy.DeploymentMode;
 import reberu.core.tenancy.OrgBootstrap;
+import reberu.core.tenancy.OrgTeams;
 import reberu.core.tenancy.OrgTimeZones;
 import reberu.core.tenancy.TeamFields;
 import reberu.core.tenancy.TeamLabels;
@@ -115,6 +117,17 @@ class TenancyConfiguration {
                 .query(String.class)
                 .optional()
                 .map(ZoneId::of);
+    }
+
+    @Bean
+    OrgTeams orgTeams(JdbcClient jdbc) {
+        return orgId -> jdbc.sql("SELECT id FROM team WHERE org_id = :org ORDER BY id")
+                .param("org", orgId.toString())
+                .query(String.class)
+                .list()
+                .stream()
+                .map(UUID::fromString)
+                .toList();
     }
 
     @Bean
