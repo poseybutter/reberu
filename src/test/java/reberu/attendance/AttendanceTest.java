@@ -411,7 +411,7 @@ class AttendanceTest {
         }
         insertHoliday(wednesday);
         doThrow(new IllegalStateException("재계산 실패 시험")).when(streakRepository)
-                .findForUpdateSince(eq(UUID.fromString(teamId)), any());
+                .findForUpdate(eq(UUID.fromString(teamId)), any());
 
         assertThatThrownBy(() -> recalculation.recalculate(UUID.fromString(orgId), wednesday))
                 .isInstanceOf(IllegalStateException.class);
@@ -427,7 +427,7 @@ class AttendanceTest {
     }
 
     @Test
-    @DisplayName("RULE-ATT-09·19: 출석한 근무일이 모두 휴일이 되면 연속 출석 캐시를 지우고, 휴일을 빼면 다음 출석이 옛 기록까지 이어 셈")
+    @DisplayName("RULE-ATT-09·19: 출석한 근무일이 모두 휴일이 되면 연속 출석 캐시를 지우고, 휴일을 빼면 출석 기록에서 다시 만듦")
     void dropsStreakWithoutWorkdays() {
         TeamContext team = context(member, Role.TEAM_MEMBER);
         LocalDate wednesday = LocalDate.parse("2027-03-03");
@@ -442,9 +442,94 @@ class AttendanceTest {
 
         jdbc.sql("DELETE FROM org_holiday").update();
         recalculation.recalculate(UUID.fromString(orgId), wednesday);
+
+        assertThat(streak(member)).containsExactly(1, "2027-03-03", "2027-03-03");
+
         attendance.record(team, kst("2027-03-04T09:00:00"));
 
         assertThat(streak(member)).containsExactly(2, "2027-03-03", "2027-03-04");
+    }
+
+    @Test
+    @DisplayName("RULE-ATT-19: 마지막 출석일을 휴일로 넣었다 빼도 대상에서 빠지지 않고, 다음 출석이 이어져 문턱 이벤트를 냄")
+    void restoresAfterLastDayHolidayRemoved() {
+        TeamContext team = context(member, Role.TEAM_MEMBER);
+        UUID org = UUID.fromString(orgId);
+        LocalDate tuesday = LocalDate.parse("2027-03-02");
+        attendance.record(team, kst("2027-03-01T09:00:00"));
+        attendance.record(team, kst("2027-03-02T09:00:00"));
+
+        insertHoliday(tuesday);
+        recalculation.recalculate(org, tuesday);
+
+        assertThat(streak(member)).containsExactly(1, "2027-03-01", "2027-03-01");
+
+        jdbc.sql("DELETE FROM org_holiday").update();
+        recalculation.recalculate(org, tuesday);
+
+        assertThat(streak(member)).containsExactly(2, "2027-03-01", "2027-03-02");
+
+        attendance.record(team, kst("2027-03-03T09:00:00"));
+
+        assertThat(streak(member)).containsExactly(3, "2027-03-01", "2027-03-03");
+        assertThat(events.stream(AttendanceStreakReached.class))
+                .extracting(AttendanceStreakReached::threshold, reached -> reached.streakStart().toString(),
+                        AttendanceStreakReached::workday)
+                .containsExactly(tuple(3, "2027-03-01", LocalDate.parse("2027-03-03")));
+    }
+
+    @Test
+    @DisplayName("RULE-ATT-14·21: 보관된 팀은 재계산하지 않고 캐시를 그대로 두며, 실패로 치지 않음")
+    void skipsArchivedTeamOnRecalculation() throws Exception {
+        TeamContext team = context(member, Role.TEAM_MEMBER);
+        LocalDate wednesday = LocalDate.parse("2027-03-03");
+        attendance.record(team, kst("2027-03-02T09:00:00"));
+        attendance.record(team, kst("2027-03-04T09:00:00"));
+        assertThat(perform(post("/api/orgs/" + orgId + "/teams/" + teamId + "/archive"), orgAdmin).getStatus())
+                .isEqualTo(204);
+
+        insertHoliday(wednesday);
+        recalculation.recalculate(UUID.fromString(orgId), wednesday);
+
+        assertThat(streak(member)).containsExactly(1, "2027-03-04", "2027-03-04");
+        assertThat(events.stream(AttendanceStreakReached.class)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("RULE-ATT-21: 재계산과 출석 기록이 동시에 돌아도 연속 출석이 출석 기록과 맞음")
+    void recalculatesConcurrentlyWithRecords() throws Exception {
+        TeamContext team = context(member, Role.TEAM_MEMBER);
+        UUID org = UUID.fromString(orgId);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            for (int week = 0; week < 5; week++) {
+                LocalDate monday = LocalDate.parse("2027-03-01").plusWeeks(week);
+                LocalDate wednesday = monday.plusDays(2);
+                LocalDate thursday = monday.plusDays(3);
+                attendance.record(team, kst(monday + "T09:00:00"));
+                attendance.record(team, kst(monday.plusDays(1) + "T09:00:00"));
+                insertHoliday(wednesday);
+                CountDownLatch start = new CountDownLatch(1);
+                Future<?> recalculated = pool.submit(() -> {
+                    start.await();
+                    recalculation.recalculate(org, wednesday);
+                    return null;
+                });
+                Future<Outcome> recorded = pool.submit(() -> {
+                    start.await();
+                    return attendance.record(team, kst(thursday + "T09:00:00"));
+                });
+                start.countDown();
+                recalculated.get(30, TimeUnit.SECONDS);
+                assertThat(recorded.get(30, TimeUnit.SECONDS)).isEqualTo(Outcome.RECORDED);
+
+                assertThat(streak(member)).as("주 %d", week)
+                        .containsExactly(3, monday.toString(), thursday.toString());
+            }
+        }
+        finally {
+            pool.shutdownNow();
+        }
     }
 
     @Test

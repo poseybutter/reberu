@@ -42,11 +42,13 @@ class AttendanceConfiguration {
     }
 
     @Bean
-    StreakRecalculation streakRecalculation(OrgTeams teams, AttendanceStreakRepository streaks,
-            StreakRebuilder rebuilder, PlatformTransactionManager transactionManager) {
+    StreakRecalculation streakRecalculation(OrgTeams teams, TeamLocks teamLocks, AttendanceRepository attendances,
+            AttendanceStreakRepository streaks, StreakRebuilder rebuilder,
+            PlatformTransactionManager transactionManager) {
         TransactionTemplate perTeam = new TransactionTemplate(transactionManager);
         perTeam.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        return new StreakRecalculation(teams, streaks, rebuilder, perTeam, Clock.systemUTC());
+        return new StreakRecalculation(teams, teamLocks, attendances, streaks, rebuilder, perTeam,
+                Clock.systemUTC());
     }
 
 }
