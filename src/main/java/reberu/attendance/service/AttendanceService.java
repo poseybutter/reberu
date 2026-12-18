@@ -16,7 +16,6 @@ import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.annotation.Transactional;
 import reberu.attendance.AttendanceRecorded;
-import reberu.attendance.AttendanceStreakReached;
 import reberu.attendance.entity.Attendance;
 import reberu.attendance.entity.AttendanceStreak;
 import reberu.attendance.entity.OffdayVisit;
@@ -50,14 +49,12 @@ public class AttendanceService {
     private final Workdays workdays;
     private final OrgTimeZones timeZones;
     private final ApplicationEventPublisher events;
-    private final AttendanceProperties properties;
     private final StreakRebuilder rebuilder;
     private final Clock clock;
 
     AttendanceService(AttendanceRepository attendances, OffdayVisitRepository offdayVisits,
             AttendanceStreakRepository streaks, TeamLocks teamLocks, AccessRecheck recheck, Workdays workdays,
-            OrgTimeZones timeZones, ApplicationEventPublisher events, AttendanceProperties properties,
-            StreakRebuilder rebuilder, Clock clock) {
+            OrgTimeZones timeZones, ApplicationEventPublisher events, StreakRebuilder rebuilder, Clock clock) {
         this.attendances = attendances;
         this.offdayVisits = offdayVisits;
         this.streaks = streaks;
@@ -66,7 +63,6 @@ public class AttendanceService {
         this.workdays = workdays;
         this.timeZones = timeZones;
         this.events = events;
-        this.properties = properties;
         this.rebuilder = rebuilder;
         this.clock = clock;
     }
@@ -88,22 +84,10 @@ public class AttendanceService {
         }
         attendances.saveAndFlush(Attendance.record(Uuids.v7(), team.teamId(), team.accountId(), day, at));
         Optional<AttendanceStreak> found = streaks.findForUpdate(team.teamId(), team.accountId());
-        if (found.isEmpty() || day.isBefore(found.get().lastWorkday())) {
-            Run run = rebuilder.runUntil(team.orgId(), team.teamId(), team.accountId(), day);
-            events.publishEvent(new AttendanceRecorded(team.orgId(), team.teamId(), team.accountId(), day, at,
-                    run.length(), run.start()));
-            rebuilder.rebuild(team.orgId(), team.teamId(), team.accountId(), found.orElse(null), at);
-            return Outcome.RECORDED;
-        }
-        AttendanceStreak streak = found.get();
-        streak.extend(previousWorkday(team.orgId(), day), day, at);
-        streaks.saveAndFlush(streak);
+        Run run = rebuilder.runUntil(team.orgId(), team.teamId(), team.accountId(), day);
         events.publishEvent(new AttendanceRecorded(team.orgId(), team.teamId(), team.accountId(), day, at,
-                streak.currentStreak(), streak.streakStart()));
-        if (properties.streakThresholds().contains(streak.currentStreak())) {
-            events.publishEvent(new AttendanceStreakReached(team.orgId(), team.teamId(), team.accountId(),
-                    streak.streakStart(), streak.currentStreak(), day));
-        }
+                run.length(), run.start()));
+        rebuilder.rebuild(team.orgId(), team.teamId(), team.accountId(), found.orElse(null), at);
         return Outcome.RECORDED;
     }
 

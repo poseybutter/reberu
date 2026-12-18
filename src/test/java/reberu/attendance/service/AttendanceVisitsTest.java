@@ -70,7 +70,7 @@ class AttendanceVisitsTest {
         private final List<Instant> recorded = new ArrayList<>();
 
         FakeAttendance(RuntimeException failure) {
-            super(null, null, null, null, null, null, null, null, null, null, null);
+            super(null, null, null, null, null, null, null, null, null, null);
             this.failure = failure;
         }
 

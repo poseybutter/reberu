@@ -375,6 +375,34 @@ class AttendanceTest {
     }
 
     @Test
+    @DisplayName("RULE-ATT-18: 휴일을 뺀 뒤 재계산보다 출석이 먼저 와도 옛 달력의 캐시를 늘리지 않고 문턱 이벤트를 내지 않음")
+    void recordsFromAttendanceBeforeRecalculation() {
+        TeamContext team = context(member, Role.TEAM_MEMBER);
+        for (String day : List.of("2027-03-01", "2027-03-03")) {
+            attendance.record(team, kst(day + "T09:00:00"));
+        }
+        UUID org = UUID.fromString(orgId);
+        LocalDate tuesday = LocalDate.parse("2027-03-02");
+        insertHoliday(tuesday);
+        recalculation.recalculate(org, tuesday);
+        assertThat(streak(member)).containsExactly(2, "2027-03-01", "2027-03-03");
+
+        jdbc.sql("DELETE FROM org_holiday").update();
+        attendance.record(team, kst("2027-03-04T09:00:00"));
+
+        assertThat(streak(member)).containsExactly(2, "2027-03-03", "2027-03-04");
+        assertThat(events.stream(AttendanceRecorded.class))
+                .extracting(AttendanceRecorded::workday, AttendanceRecorded::streak,
+                        recorded -> recorded.streakStart().toString())
+                .last().isEqualTo(tuple(LocalDate.parse("2027-03-04"), 2, "2027-03-03"));
+        assertThat(events.stream(AttendanceStreakReached.class)).isEmpty();
+
+        recalculation.recalculate(org, tuesday);
+        assertThat(streak(member)).containsExactly(2, "2027-03-03", "2027-03-04");
+        assertThat(events.stream(AttendanceStreakReached.class)).isEmpty();
+    }
+
+    @Test
     @DisplayName("RULE-ATT-10: 휴일 API로 넣고 빼면 이벤트를 받아 연속 출석이 다시 계산됨")
     void recalculatesStreakFromHolidayApi() throws Exception {
         TeamContext team = context(member, Role.TEAM_MEMBER);

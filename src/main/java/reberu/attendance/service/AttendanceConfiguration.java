@@ -30,10 +30,9 @@ class AttendanceConfiguration {
     @Bean
     AttendanceService attendanceService(AttendanceRepository attendances, OffdayVisitRepository offdayVisits,
             AttendanceStreakRepository streaks, TeamLocks teamLocks, AccessRecheck recheck, Workdays workdays,
-            OrgTimeZones timeZones, ApplicationEventPublisher events, AttendanceProperties properties,
-            StreakRebuilder rebuilder) {
+            OrgTimeZones timeZones, ApplicationEventPublisher events, StreakRebuilder rebuilder) {
         return new AttendanceService(attendances, offdayVisits, streaks, teamLocks, recheck, workdays, timeZones,
-                events, properties, rebuilder, Clock.systemUTC());
+                events, rebuilder, Clock.systemUTC());
     }
 
     @Bean

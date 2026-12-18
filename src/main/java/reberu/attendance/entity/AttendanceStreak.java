@@ -51,18 +51,6 @@ public class AttendanceStreak {
         return streak;
     }
 
-    public void extend(LocalDate previousWorkday, LocalDate workday, Instant at) {
-        if (lastWorkday.equals(previousWorkday)) {
-            currentStreak++;
-        }
-        else {
-            currentStreak = 1;
-            streakStart = workday;
-        }
-        lastWorkday = workday;
-        updatedAt = at;
-    }
-
     public boolean replace(int current, LocalDate start, LocalDate last, Instant at) {
         if (currentStreak == current && streakStart.equals(start) && lastWorkday.equals(last)) {
             return false;
