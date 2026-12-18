@@ -1,7 +1,7 @@
 # 도메인 규칙
 
 > 버전: v0.8.0\
-> 수정일: 2026-12-17
+> 수정일: 2026-12-18
 
 업무와 프로젝트, 오늘의 할 일, 근무일과 출석, EXP·레벨·시즌, 업적, 알림 생성, 휴식, 리포트의 계산 규칙을 정한다. 누가 할 수 있는지는 [architecture/tenancy.md](../architecture/tenancy.md)의 권한 표가, 화면 동작은 [product/screens.md](../product/screens.md)가 정한다. 각 규칙이 들어가는 단계는 [product/overview.md](../product/overview.md)가 정한다.
 
