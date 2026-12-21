@@ -8,6 +8,7 @@ import java.util.Deque;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
@@ -265,6 +266,14 @@ public class ModuleService implements ModuleStates {
                 .filter(definition -> allowed(definition, orgRows.get(definition.key())))
                 .map(ModuleDefinition::key)
                 .toList();
+    }
+
+    @Override
+    public Optional<String> expSourceOwner(String source) {
+        return registry.all().stream()
+                .filter(definition -> definition.expSources().contains(source))
+                .map(ModuleDefinition::key)
+                .findFirst();
     }
 
     private List<String> enabledOrgModules(UUID orgId) {

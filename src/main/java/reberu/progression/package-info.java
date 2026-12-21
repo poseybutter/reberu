@@ -1,4 +1,5 @@
 @ApplicationModule(allowedDependencies = {
+    "attendance",
     "core.access",
     "core.account",
     "core.audit",
@@ -9,7 +10,9 @@
     "core.notification",
     "core.realtime",
     "core.support",
-    "core.tenancy"
+    "core.tenancy",
+    "task",
+    "todo"
 })
 package reberu.progression;
 

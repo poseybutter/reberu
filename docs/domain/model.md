@@ -1,7 +1,7 @@
 # 도메인 모델
 
-> 버전: v0.25.0\
-> 수정일: 2026-12-15
+> 버전: v0.26.0\
+> 수정일: 2026-12-21
 
 엔티티, 관계, 제약, 소속, 멱등 키를 정한다. 논리 모델이며 실제 DDL은 Flyway 마이그레이션에서 쓴다. 규칙의 근거는 [domain/rules.md](rules.md), 상태 전이는 [architecture/tenancy.md](../architecture/tenancy.md) §5, DB 이식성은 [architecture/tenancy.md](../architecture/tenancy.md) §11.4, 단위와 패키지는 [architecture/modules.md](../architecture/modules.md) §3을 따른다. 요구사항 ID 접두어는 `DOM`이다.
 
@@ -109,6 +109,7 @@
 | EXP 원장 | `exp_ledger` | 팀 | progression |
 | 진행 요약 | `member_progress` | 팀 | progression |
 | 레벨 보상 열림 | `level_reward_unlock` | 팀 | progression |
+| EXP 키 상태 | `exp_key_state` | 팀 | progression |
 | 시즌 기록 | `season_record` | 팀 | progression |
 | 업적 획득 | `achievement_unlock` | 팀 | progression |
 | 칭찬 | `praise_message` | 팀 | module.praise |
@@ -605,29 +606,35 @@ erDiagram
 
 | 필드 | 타입 | 필수 | 설명 |
 | --- | --- | --- | --- |
+| `id` | `UUID` | ○ | |
 | `team_id`, `account_id` | `UUID` | ○ | 받은 사람 |
 | `source` | `CODE` | ○ | `ATTENDANCE`·`STREAK_BONUS`·`TASK_DONE`·`TODO_DONE`·`QUEST_DONE`·`QUEST_BONUS`·`PRAISE_RECEIVED`, 모듈 등록 출처 |
-| `idempotency_key` | `TEXT(200)` | ○ | [domain/rules.md](rules.md) §6.1의 키를 정해진 순서로 이은 값 |
+| `idempotency_key` | `TEXT(200)` | ○ | [domain/rules.md](rules.md) §6.1의 키를 정해진 순서로 이은 값. 출처 코드, 팀, 나머지 키 값을 `:`로 잇는다(예: `TASK_DONE:{팀}:{업무}`) |
+| `seq` | `INT` | ○ | 그 키의 몇 번째 기록인지. 1부터 |
 | `amount` | `INT` | ○ | 양수(지급) 또는 음수(회수) |
-| `season` | `TEXT(7)` | ○ | `YYYY-MM`. 회수는 원래 지급의 시즌([domain/rules.md](rules.md) §6.2) |
-| `occurred_on` | `LOCAL_DATE` | ○ | 하루 상한 판정(RULE-EXP-04) |
+| `season` | `TEXT(7)` | ○ | `YYYY-MM`. 지급은 `occurred_on`의 달, 회수는 원래 지급의 시즌([domain/rules.md](rules.md) §6.2) |
+| `occurred_on` | `LOCAL_DATE` | ○ | 하루 상한 판정(RULE-EXP-04). 지급은 RULE-EXP-08의 날짜, 회수는 원래 지급의 날짜 |
 | `occurred_at` | `UTC_TIMESTAMP` | ○ | |
 
-- 유일 성격: 같은 `idempotency_key`의 합은 0 또는 한 몫이다(RULE-EXP-01). 지급·회수가 같은 키를 번갈아 쓰므로 유일 제약 대신, 같은 트랜잭션에서 `member_progress` 행을 잠그고(RULE-EXP-05) 키의 현재 합을 확인한다. 이를 보조하려고 (`team_id`, `idempotency_key`, `seq`) 유일 제약을 둔다. `seq` `INT`는 그 키의 몇 번째 기록인지다.
+- 유일 성격: 같은 `idempotency_key`의 합은 0 또는 한 몫이다(RULE-EXP-01). 지급·회수가 같은 키를 번갈아 쓰므로 유일 제약 대신, 같은 트랜잭션에서 `member_progress` 행을 잠그고(RULE-EXP-05) 키의 현재 합을 확인한다. 이를 보조하려고 (`team_id`, `idempotency_key`, `seq`) 유일 제약을 둔다.
 - 인덱스 후보: (`team_id`, `account_id`, `season`), (`team_id`, `account_id`, `source`, `occurred_on`).
 
 ### member_progress
 
 | 필드 | 타입 | 필수 | 설명 |
 | --- | --- | --- | --- |
+| `id` | `UUID` | ○ | |
 | `team_id`, `account_id` | `UUID` | ○ | 유일 쌍 |
 | `total_exp` | `INT` | ○ | 원장 합계의 캐시 |
 | `level` | `INT` | ○ | 저장 레벨. 내려가지 않는다(RULE-LVL-03) |
 | `season`, `season_exp` | `TEXT(7)`, `INT` | ○ | 현재 시즌과 시즌 EXP 캐시 |
-| `version` | `INT` | ○ | 잠금 행(RULE-EXP-05) |
+| `version` | `INT` | ○ | 잠금 행(RULE-EXP-05). 원장을 적을 때마다 1 오른다 |
+| `updated_at` | `UTC_TIMESTAMP` | ○ | |
 
-- 원장에서 다시 만들 수 있는 캐시다. 원장과 다르면 원장이 맞다.
-- `level_reward_unlock`: (`team_id`, `account_id`, `level`) 유일(RULE-LVL-05).
+- 원장에서 다시 만들 수 있는 캐시다. 원장과 다르면 원장이 맞다. `season`이 이번 시즌과 다르면 다음 원장 기록 때 `season_exp`를 0부터 다시 센다(RULE-SEA-02).
+- 처음 지급할 때 만든다. 행이 없을 때만 팀 행을 잠근 뒤 다시 확인하고 넣어, 같은 행을 두 번 넣지 않는다. 바깥 트랜잭션 안에서 커넥션을 하나 더 쓰지 않기 위해서다.
+- `level_reward_unlock`: `id`, (`team_id`, `account_id`, `level`) 유일(RULE-LVL-05), `unlocked_at` `UTC_TIMESTAMP`. 레벨 2부터 적는다. 어느 레벨에 무엇을 여는지는 코드의 레벨 보상 목록이 정한다(§9).
+- `exp_key_state`: `id`, (`team_id`, `idempotency_key`) 유일, `source_version` `INT`, `updated_at` `UTC_TIMESTAMP`. 판이 있는 출처(`TASK_DONE`, `TODO_DONE`)의 키마다 마지막으로 반영한 원인 자원의 `version`이다(RULE-EXP-07). 처음 만들 때 `-1`이다.
 
 ### season_record·achievement_unlock
 
@@ -753,7 +760,7 @@ erDiagram
 | --- | --- | --- |
 | 출석 | (`team_id`, `account_id`, `workday`) | 유일 제약(RULE-ATT-01) |
 | 비근무일 접속 | (`team_id`, `account_id`, `day`) | 유일 제약 |
-| EXP 지급·회수 | (`team_id`, `idempotency_key`) + 현재 합 | 진행 행 잠금 + `seq` 유일(RULE-EXP-01~05) |
+| EXP 지급·회수 | (`team_id`, `idempotency_key`) + 현재 합 | 키 상태 행·진행 행 잠금 + `seq` 유일(RULE-EXP-01~07) |
 | 레벨 보상 | (`team_id`, `account_id`, `level`) | 유일 제약 |
 | 업적 | (`team_id`, `account_id`, `achievement_code`) | 유일 제약 |
 | 시즌 마감 | (`team_id`, `season`, `category`) | 기록 존재 확인 + 유일 제약 |

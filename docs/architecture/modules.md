@@ -1,7 +1,7 @@
 # 모듈 구조
 
-> 버전: v0.12.0\
-> 수정일: 2026-12-15
+> 버전: v0.13.0\
+> 수정일: 2026-12-21
 
 백엔드 코드를 core, 고정 기능, 모듈로 나누는 경계와 의존 방향, 모듈 사이의 소통 방식, 모듈 계약, 경계 검증을 정한다. 기능 구성은 [product/overview.md](../product/overview.md) §5, 모듈 활성화 규칙은 [architecture/tenancy.md](tenancy.md) §13, 결정의 근거는 [ADR-0002](../adr/0002-core-and-modules.md), [ADR-0014](../adr/0014-module-architecture.md), [ADR-0016](../adr/0016-spring-modulith-events.md)을 따른다. 요구사항 ID 접두어는 `ARCH`다.
 
@@ -83,7 +83,7 @@ reberu/
 | --- | --- |
 | task → project | 업무는 반드시 프로젝트에 속한다. 프로젝트 존재·보관 여부와 이름을 조회한다. 프로젝트 목록의 업무 수는 project가 정한 조회 인터페이스(`ProjectTaskCounts`)를 task가 구현해 채운다. project는 task를 부르지 않는다 |
 | report → task, attendance | 리포트는 업무와 출석을 모아 보여 준다(조회만) |
-| progression → (없음) | 성장은 이벤트만 듣는다. 다른 기능을 부르지 않는다 |
+| progression → task, todo, attendance (이벤트 타입만) | 성장은 업무·할 일·출석의 이벤트만 듣는다. 그 기능의 공개 API 중 이벤트 레코드와 이벤트가 담는 값 타입(`TaskPriority`)만 쓰고, 다른 기능을 부르지 않는다 |
 
 - 표에 없는 쌍은 금지다. 새로 필요하면 이벤트로 풀 수 있는지 먼저 보고, 안 되면 ADR을 남긴다.
 
@@ -187,12 +187,12 @@ sequenceDiagram
 
 | 이벤트 | 발행 | 구독 |
 | --- | --- | --- |
-| `TaskCompleted`(`orgId`, `teamId`, `taskId`, `assigneeId`, `priority`), `TaskReopened`(`orgId`, `teamId`, `taskId`), `TaskDeleted`(`orgId`, `teamId`, `taskId`, `DONE` 업무를 지울 때만) | task | progression(EXP 지급·회수), quest, realtime |
+| `TaskCompleted`(`orgId`, `teamId`, `taskId`, `assigneeId`, `priority`, `version`), `TaskReopened`(`orgId`, `teamId`, `taskId`, `version`), `TaskDeleted`(`orgId`, `teamId`, `taskId`, `version`, `DONE` 업무를 지울 때만). `version`은 저장 뒤 업무의 `version`이다 | task | progression(EXP 지급·회수), quest, realtime |
 | `TaskAssigned`, `TaskChanged` | task | notification 만들기, realtime |
-| `TodoChecked`, `TodoUnchecked` | todo | progression, quest |
+| `TodoChecked`, `TodoUnchecked`(`orgId`, `teamId`, `todoId`, `accountId`, `doneOn`, `version`). `version`은 저장 뒤 할 일의 `version`이다 | todo | progression, quest |
 | `AttendanceRecorded`(`orgId`, `teamId`, `accountId`, `workday`, `checkedInAt`, `streak`, `streakStart`) | attendance | progression(출석 EXP), quest, realtime |
 | `AttendanceStreakReached`(`orgId`, `teamId`, `accountId`, `streakStart`, `threshold`, `workday`) | attendance | progression(연속 보너스, 멱등 키는 팀·계정·구간 시작일·문턱) |
-| `LevelUp` | progression | notification, outbound(팀 대화방), realtime |
+| `LevelUp`(`orgId`, `teamId`, `accountId`, `previousLevel`, `level`) | progression | notification, outbound(팀 대화방), realtime |
 | `PraiseSent` | praise | progression(받는 사람 EXP), notification, realtime |
 | `RestEnded` | healing | progression(업적만, EXP 없음), quest |
 | `MemberJoined`, `MembershipEnded` | core.tenancy | realtime(구독 해제), space, progression(정리 없음) |
@@ -268,7 +268,7 @@ flowchart TD
 | 정해진 시각 작업 | core 스케줄러가 켜진 팀·조직 목록만 넘긴다 |
 | 실시간 구독·명령 | core 실시간 계층이 구독·명령 때 확인한다 |
 | 알림 만들기 | core 알림 계층이 종류의 모듈이 켜졌는지 확인한다 |
-| EXP 지급 | 원장이 출처의 모듈이 켜졌는지 확인한다. 꺼졌으면 지급하지 않는다 |
+| EXP 지급 | 원장이 출처의 모듈(`ModuleStates.expSourceOwner`, 정의의 `expSources()`)이 그 팀에서 켜졌는지 확인한다. 꺼졌으면 지급도 회수도 하지 않는다. 어느 모듈의 출처도 아니면 고정 기능 출처로 보고 확인하지 않는다 |
 
 | ID | 요구사항 | 수준 |
 | --- | --- | --- |

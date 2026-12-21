@@ -148,13 +148,14 @@ public class TodoService {
             todo.check(workdays.today(team.orgId()), now);
             todos.saveAndFlush(todo);
             events.publishEvent(new TodoChecked(team.orgId(), team.teamId(), todoId, team.accountId(),
-                    todo.doneOn()));
+                    todo.doneOn(), todo.version()));
         }
         else {
             LocalDate doneOn = todo.doneOn();
             todo.uncheck(now);
             todos.saveAndFlush(todo);
-            events.publishEvent(new TodoUnchecked(team.orgId(), team.teamId(), todoId, team.accountId(), doneOn));
+            events.publishEvent(new TodoUnchecked(team.orgId(), team.teamId(), todoId, team.accountId(), doneOn,
+                    todo.version()));
         }
         return view(todo);
     }
@@ -201,7 +202,8 @@ public class TodoService {
         todo.delete(clock.instant());
         todos.saveAndFlush(todo);
         if (wasDone) {
-            events.publishEvent(new TodoUnchecked(team.orgId(), team.teamId(), todoId, team.accountId(), doneOn));
+            events.publishEvent(new TodoUnchecked(team.orgId(), team.teamId(), todoId, team.accountId(), doneOn,
+                    todo.version()));
         }
     }
 
