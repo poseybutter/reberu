@@ -6,15 +6,19 @@ import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
 import reberu.core.access.ModuleSwitch;
 import reberu.core.calendar.Workdays;
 import reberu.core.module.ModuleStates;
+import reberu.core.support.Uuids;
 import reberu.progression.LevelUp;
 
 public class ExpLedger {
@@ -55,22 +59,42 @@ public class ExpLedger {
         if (switchedOff(grant.teamId(), grant.source())) {
             return;
         }
-        if (!advance(grant.teamId(), grant.key(), grant.sourceVersion()) || grant.accountId() == null) {
+        if (!advance(grant.teamId(), grant.key(), grant.sourceVersion())) {
             return;
         }
+        if (grant.sourceVersion() == null) {
+            if (grant.accountId() == null) {
+                return;
+            }
+            lockProgress(grant.orgId(), grant.teamId(), List.of(grant.accountId()));
+            if (keySum(grant.teamId(), grant.key()) != 0) {
+                return;
+            }
+            LocalDate today = workdays.today(grant.orgId());
+            give(grant, grant.occurredOn() == null ? today : grant.occurredOn(), today);
+            return;
+        }
+        Optional<LastGrant> held = keySum(grant.teamId(), grant.key()) > 0
+                ? lastGrant(grant.teamId(), grant.key())
+                : Optional.empty();
+        List<UUID> accounts = Stream.concat(held.map(LastGrant::accountId).stream(),
+                        Stream.ofNullable(grant.accountId()))
+                .distinct().sorted(Comparator.comparing(UUID::toString)).toList();
+        if (accounts.isEmpty()) {
+            return;
+        }
+        lockProgress(grant.orgId(), grant.teamId(), accounts);
         LocalDate today = workdays.today(grant.orgId());
         LocalDate occurredOn = grant.occurredOn() == null ? today : grant.occurredOn();
-        Progress progress = lockProgress(grant.teamId(), grant.accountId(), today);
-        if (keySum(grant.teamId(), grant.key()) != 0) {
-            return;
+        if (held.isPresent()) {
+            if (held.get().matches(grant.accountId(), grant.amount(), occurredOn)) {
+                return;
+            }
+            takeBack(grant.orgId(), grant.teamId(), grant.source(), grant.key(), held.get(), today);
         }
-        if (grant.dailyCap() != null
-                && netGrants(grant.teamId(), grant.accountId(), grant.source(), occurredOn) >= grant.dailyCap()) {
-            return;
+        if (grant.accountId() != null) {
+            give(grant, occurredOn, today);
         }
-        String season = YearMonth.from(occurredOn).toString();
-        write(grant.teamId(), grant.accountId(), grant.source(), grant.key(), grant.amount(), season, occurredOn);
-        apply(grant.orgId(), progress, grant.amount(), season, today);
     }
 
     @Transactional
@@ -85,14 +109,27 @@ public class ExpLedger {
         if (last.isEmpty()) {
             return;
         }
-        LocalDate today = workdays.today(revoke.orgId());
-        Progress progress = lockProgress(revoke.teamId(), last.get().accountId(), today);
+        lockProgress(revoke.orgId(), revoke.teamId(), List.of(last.get().accountId()));
         if (keySum(revoke.teamId(), revoke.key()) <= 0) {
             return;
         }
-        write(revoke.teamId(), last.get().accountId(), revoke.source(), revoke.key(), -last.get().amount(),
-                last.get().season(), last.get().occurredOn());
-        apply(revoke.orgId(), progress, -last.get().amount(), last.get().season(), today);
+        takeBack(revoke.orgId(), revoke.teamId(), revoke.source(), revoke.key(), last.get(),
+                workdays.today(revoke.orgId()));
+    }
+
+    private void give(Grant grant, LocalDate occurredOn, LocalDate today) {
+        if (grant.dailyCap() != null
+                && netGrants(grant.teamId(), grant.accountId(), grant.source(), occurredOn) >= grant.dailyCap()) {
+            return;
+        }
+        String season = YearMonth.from(occurredOn).toString();
+        write(grant.teamId(), grant.accountId(), grant.source(), grant.key(), grant.amount(), season, occurredOn);
+        apply(grant.orgId(), grant.teamId(), grant.accountId(), grant.amount(), season, today);
+    }
+
+    private void takeBack(UUID orgId, UUID teamId, String source, String key, LastGrant last, LocalDate today) {
+        write(teamId, last.accountId(), source, key, -last.amount(), last.season(), last.occurredOn());
+        apply(orgId, teamId, last.accountId(), -last.amount(), last.season(), today);
     }
 
     private boolean switchedOff(UUID teamId, String source) {
@@ -127,22 +164,24 @@ public class ExpLedger {
         return true;
     }
 
-    private Progress lockProgress(UUID teamId, UUID accountId, LocalDate today) {
-        ensure("SELECT COUNT(*) FROM member_progress WHERE team_id = :team AND account_id = :account",
-                """
-                        INSERT INTO member_progress (id, team_id, account_id, total_exp, level, season, season_exp,
-                            version, updated_at)
-                        VALUES (:id, :team, :account, 0, 1, :season, 0, 0, :now)
-                        """, Map.of("team", teamId.toString(), "account", accountId.toString(),
-                        "season", YearMonth.from(today).toString()));
-        return jdbc.sql("""
-                        SELECT total_exp, level, season, season_exp FROM member_progress
-                        WHERE team_id = :team AND account_id = :account FOR UPDATE
-                        """)
-                .param("team", teamId.toString()).param("account", accountId.toString())
-                .query((rs, rowNum) -> new Progress(teamId, accountId, rs.getInt("total_exp"), rs.getInt("level"),
-                        rs.getString("season"), rs.getInt("season_exp")))
-                .single();
+    private void lockProgress(UUID orgId, UUID teamId, List<UUID> accounts) {
+        String season = YearMonth.from(workdays.today(orgId)).toString();
+        for (UUID accountId : accounts) {
+            ensure("SELECT COUNT(*) FROM member_progress WHERE team_id = :team AND account_id = :account",
+                    """
+                            INSERT INTO member_progress (id, team_id, account_id, total_exp, level, season, season_exp,
+                                version, updated_at)
+                            VALUES (:id, :team, :account, 0, 1, :season, 0, 0, :now)
+                            """, Map.of("team", teamId.toString(), "account", accountId.toString(), "season", season));
+        }
+        for (UUID accountId : accounts) {
+            jdbc.sql("""
+                            SELECT id FROM member_progress
+                            WHERE team_id = :team AND account_id = :account FOR UPDATE
+                            """)
+                    .param("team", teamId.toString()).param("account", accountId.toString()).query(String.class)
+                    .single();
+        }
     }
 
     private void ensure(String countSql, String insertSql, Map<String, Object> row) {
@@ -153,7 +192,7 @@ public class ExpLedger {
         if (exists(countSql, row)) {
             return;
         }
-        jdbc.sql(insertSql).params(row).param("id", UUID.randomUUID().toString()).param("now", now()).update();
+        jdbc.sql(insertSql).params(row).param("id", Uuids.v7().toString()).param("now", now()).update();
     }
 
     private boolean exists(String countSql, Map<String, Object> row) {
@@ -197,13 +236,21 @@ public class ExpLedger {
                             occurred_on, occurred_at)
                         VALUES (:id, :team, :account, :source, :key, :seq, :amount, :season, :day, :now)
                         """)
-                .param("id", UUID.randomUUID().toString()).param("team", teamId.toString())
+                .param("id", Uuids.v7().toString()).param("team", teamId.toString())
                 .param("account", accountId.toString()).param("source", source).param("key", key)
                 .param("seq", seq).param("amount", amount).param("season", season).param("day", occurredOn)
                 .param("now", now()).update();
     }
 
-    private void apply(UUID orgId, Progress progress, int amount, String entrySeason, LocalDate today) {
+    private void apply(UUID orgId, UUID teamId, UUID accountId, int amount, String entrySeason, LocalDate today) {
+        Progress progress = jdbc.sql("""
+                        SELECT total_exp, level, season, season_exp FROM member_progress
+                        WHERE team_id = :team AND account_id = :account
+                        """)
+                .param("team", teamId.toString()).param("account", accountId.toString())
+                .query((rs, rowNum) -> new Progress(teamId, accountId, rs.getInt("total_exp"), rs.getInt("level"),
+                        rs.getString("season"), rs.getInt("season_exp")))
+                .single();
         String current = YearMonth.from(today).toString();
         int total = progress.totalExp() + amount;
         int seasonExp = current.equals(progress.season()) ? progress.seasonExp() : 0;
@@ -225,7 +272,7 @@ public class ExpLedger {
                             INSERT INTO level_reward_unlock (id, team_id, account_id, level, unlocked_at)
                             VALUES (:id, :team, :account, :level, :now)
                             """)
-                    .param("id", UUID.randomUUID().toString()).param("team", progress.teamId().toString())
+                    .param("id", Uuids.v7().toString()).param("team", progress.teamId().toString())
                     .param("account", progress.accountId().toString()).param("level", unlocked).param("now", now)
                     .update();
         }
@@ -242,6 +289,11 @@ public class ExpLedger {
     }
 
     private record LastGrant(UUID accountId, int amount, String season, LocalDate occurredOn) {
+
+        boolean matches(UUID account, int grantAmount, LocalDate day) {
+            return accountId.equals(account) && amount == grantAmount && occurredOn.equals(day);
+        }
+
     }
 
 }

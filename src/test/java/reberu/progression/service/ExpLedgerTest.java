@@ -217,6 +217,46 @@ class ExpLedgerTest {
     }
 
     @Test
+    @DisplayName("RULE-EXP-07·RULE-TASK-09: 다시 완료가 되돌리기보다 먼저 와도 최신 완료의 담당자만 EXP, 같은 상태는 그대로, 담당자 없는 최신 완료는 회수")
+    void followsLatestCompletionOutOfOrder() {
+        UUID task = UUID.randomUUID();
+        String key = ExpRewards.key(ExpRewards.TASK_DONE, team, task);
+
+        rewards.on(new TaskCompleted(org, team, task, member, TaskPriority.URGENT, 2));
+        rewards.on(new TaskCompleted(org, team, task, other, TaskPriority.URGENT, 6));
+        rewards.on(new TaskReopened(org, team, task, 4));
+        assertThat(amounts(key)).containsExactly(20, -20, 20);
+        assertThat(accountsOf(key)).containsExactly(member, member, other);
+
+        rewards.on(new TaskCompleted(org, team, task, other, TaskPriority.URGENT, 8));
+        assertThat(amounts(key)).containsExactly(20, -20, 20);
+        rewards.on(new TaskCompleted(org, team, task, other, TaskPriority.LOW, 10));
+        assertThat(amounts(key)).containsExactly(20, -20, 20, -20, 10);
+        rewards.on(new TaskCompleted(org, team, task, null, TaskPriority.LOW, 12));
+        assertThat(amounts(key)).containsExactly(20, -20, 20, -20, 10, -10);
+
+        assertThat(keyVersion(key)).isEqualTo(12);
+        assertThat(progress(member).totalExp()).isZero();
+        assertThat(progress(other).totalExp()).isZero();
+    }
+
+    @Test
+    @DisplayName("RULE-EXP-07·08: 체크 풀기보다 다른 날의 체크가 먼저 와도 그날로 다시 지급, 원래 지급의 회수는 원래 날짜")
+    void followsLatestCheckDayOutOfOrder() {
+        UUID todo = UUID.randomUUID();
+        LocalDate today = today();
+        LocalDate yesterday = today.minusDays(1);
+
+        rewards.on(new TodoChecked(org, team, todo, member, yesterday, 1));
+        rewards.on(new TodoChecked(org, team, todo, member, today, 3));
+        rewards.on(new TodoUnchecked(org, team, todo, member, yesterday, 2));
+
+        assertThat(amounts(todoKey(todo))).containsExactly(2, -2, 2);
+        assertThat(occurredOn(todoKey(todo))).containsExactly(yesterday, yesterday, today);
+        assertThat(progress(member).totalExp()).isEqualTo(2);
+    }
+
+    @Test
     @DisplayName("RULE-TEST-12·RULE-EXP-04·08: 할 일 11번째 체크부터 EXP 없음, 체크를 풀면 회수, 가져온 할 일로 다시 체크해도 한 몫")
     void capsTodoChecks() {
         LocalDate today = today();
@@ -343,7 +383,14 @@ class ExpLedgerTest {
     void capsUnderConcurrency() throws Exception {
         LocalDate today = today();
         warmUp();
-        concurrently(12, i -> rewards.on(new TodoChecked(org, team, UUID.randomUUID(), member, today, 1)));
+        List<UUID> todos = new ArrayList<>();
+        for (int i = 0; i < 12; i++) {
+            UUID todo = UUID.randomUUID();
+            todos.add(todo);
+            rewards.on(new TodoUnchecked(org, team, todo, member, today, 0));
+            assertThat(keyVersion(todoKey(todo))).isZero();
+        }
+        concurrently(12, i -> rewards.on(new TodoChecked(org, team, todos.get(i), member, today, 1)));
 
         assertThat(jdbc.sql("SELECT COUNT(*) FROM exp_ledger WHERE account_id = :account AND source = :source")
                 .param("account", member.toString()).param("source", ExpRewards.TODO_DONE).query(Integer.class)
