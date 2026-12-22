@@ -1,7 +1,7 @@
 # 백엔드 규칙
 
-> 버전: v0.14.0\
-> 수정일: 2026-12-07
+> 버전: v0.14.1\
+> 수정일: 2026-12-22
 
 [`CONTRIBUTING.md`](../../CONTRIBUTING.md)의 공통 기준 위에 백엔드에만 해당하는 규칙을 더합니다.
 
@@ -77,7 +77,7 @@ team/
 - 세 DB의 문법이 달라 공통으로 쓸 수 없는 변경만 `db/migration/vendor/{postgresql,mysql,mariadb}`에 둡니다. 버전 번호는 core와 같은 순서를 쓰고, 한 버전은 core에 있거나 세 DB 폴더 모두에 있어야 합니다. `MigrationLayoutTest`가 이 규칙과 파일 이름 형식을 확인합니다.
 - MySQL·MariaDB는 문자 집합 `utf8mb4`, 정렬 규칙 `utf8mb4_bin`으로 씁니다([architecture/tenancy.md](../architecture/tenancy.md) TEN-DB-04). 테스트 컨테이너도 이 값으로 띄웁니다.
 - 활동 기록 표는 DB 트리거로 수정을 막습니다(TEN-DB-13). MySQL·MariaDB는 `log_bin_trust_function_creators=1`이 있어야 트리거 마이그레이션이 실행되며, 테스트 컨테이너도 이 값으로 띄웁니다.
-- 트랜잭션 격리 수준은 `spring.datasource.hikari.transaction-isolation`으로 READ COMMITTED를 명시합니다(TEN-DB-07). MySQL·MariaDB의 기본값(REPEATABLE READ)과 PostgreSQL의 동작을 맞추기 위해서입니다. `DatabaseSettingsTest`가 세 DB에서 이 값과 문자 집합을 확인합니다.
+- 트랜잭션 격리 수준은 `spring.datasource.hikari.transaction-isolation`으로 READ COMMITTED를 명시합니다(TEN-DB-07). MySQL·MariaDB의 기본값(REPEATABLE READ)과 PostgreSQL의 동작을 맞추기 위해서입니다. `DatabaseSettingsTest`가 세 DB에서 이 값과 문자 집합을 확인합니다. 여러 표를 한 시점에서 읽어야 하는 읽기 전용 조회만 `@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)`로 그 메서드에 지정합니다(`ProgressView`, `ProgressViewTest`).
 - 마이그레이션 파일은 어떤 테이블과 컬럼을 바꿀지 계획을 먼저 보여 주고, 승인을 받은 뒤 작성합니다.
 - 이미 적용된 마이그레이션은 수정하지 않고, 새 버전 파일을 추가합니다.
 - core와 company의 버전 규칙, 복사한 저장소가 company 위치를 추가하는 방법은 [`CONTRIBUTING.md`의 업스트림 운영 규칙](../../CONTRIBUTING.md#3-업스트림-운영-규칙)을 따릅니다.
