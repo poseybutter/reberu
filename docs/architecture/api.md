@@ -1,7 +1,7 @@
 # API 목록
 
-> 버전: v0.30.0\
-> 수정일: 2026-12-15
+> 버전: v0.31.0\
+> 수정일: 2026-12-22
 
 브라우저가 부르는 REST API의 주소 체계, 공통 형식, v0.1 API 목록을 정한다. 권한 규칙은 [architecture/tenancy.md](tenancy.md) §9·§10, 보안 요구사항은 [architecture/security.md](security.md), 화면은 [product/screens.md](../product/screens.md), 엔티티는 [domain/model.md](../domain/model.md)를 따른다. 실시간 채널은 [architecture/realtime.md](realtime.md)가 맡는다. 요구사항 ID 접두어는 `API`다.
 
@@ -297,6 +297,7 @@
 | `PUT` | `/api/teams/{teamId}/todos/order` | 순서 바꾸기. 본문 `day`, `todoIds`(그날 할 일 전체를 원하는 순서로). 그날 목록을 돌려준다(RULE-TODO-03·10) | 팀 멤버십 | 빠지거나 더 있거나 겹치면 `400`(`todoIds`) |
 | `POST` | `/api/teams/{teamId}/todos/{todoId}/move-to-today` | 오늘로 가져오기. 날짜를 오늘로 바꾸고 오늘 목록 끝에 붙인다. 바뀐 할 일을 돌려준다(RULE-TODO-04·11) | 팀 멤버십 | 끝낸 할 일·오늘이나 미래의 할 일 `409 ALREADY_PROCESSED`, 오늘 50개면 `409 LIMIT_EXCEEDED` |
 | `DELETE` | `/api/teams/{teamId}/todos/{todoId}` | 할 일 지우기(소프트 삭제). 체크된 할 일이면 회수한다(RULE-TODO-12) | 팀 멤버십 | `204` |
+| `GET` | `/api/teams/{teamId}/progress` | 이 팀에서 내 진행(v0.2, C5). 응답 `{ level, totalExp, levelExp, nextLevelExp, progressPercent, season, seasonExp, recent }`, `recent`는 최근 원장 기록 20건이고 건마다 `source`, `amount`(회수는 음수), `occurredOn`, `occurredAt`([domain/rules.md](../domain/rules.md) RULE-LVL-06~08) | 팀 멤버십 | |
 | `GET` | `/api/teams/{teamId}/attendance` | 내 출석 도장판(v0.2). 쿼리 `from`·`to`(`YYYY-MM-DD`, 둘 다 주거나 둘 다 빼면 조직 시간대의 이번 달, 62일까지). 응답 `{ from, to, today, streak, days }`, 날마다 `day`, `workday`, `attended`, `checkedInAt`, `streak`은 `current`, `start`. 응답 전에 이 요청으로 출석을 남긴다(RULE-ATT-13·16) | 팀 멤버십 | 한쪽만 주면 `400`(`REQUIRED`), 거꾸로거나 62일 넘으면 `400`(`to`) |
 
 | ID | 요구사항 | 수준 |
@@ -311,7 +312,7 @@ v0.2 이후 API는 그 단계를 시작할 때 이 문서에 더한다. 주소�
 
 | 단계 | 자리 |
 | --- | --- |
-| v0.2 | `/api/teams/{teamId}/progress` (휴일 달력은 §8, 프로젝트·업무·할 일·출석은 §9) |
+| v0.2 | 휴일 달력은 §8, 프로젝트·업무·할 일·출석·진행은 §9 |
 | v0.3 | `/api/teams/{teamId}/notifications`, `/reports`, `/api/me/notification-prefs`, 실시간 연결 주소([architecture/realtime.md](realtime.md)), 모듈 `praise`·`outbound` |
 | v0.4 이후 | 모듈 API(§11) |
 

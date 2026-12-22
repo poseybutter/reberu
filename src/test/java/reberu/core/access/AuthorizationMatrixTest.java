@@ -146,6 +146,7 @@ class AuthorizationMatrixTest {
                 "POST /api/teams/{teamId}/todos/{todoId}/move-to-today",
                 "DELETE /api/teams/{teamId}/todos/{todoId}");
         row("출석", "GET /api/teams/{teamId}/attendance");
+        row("EXP·레벨 진행 보기", "GET /api/teams/{teamId}/progress");
         row("공개 팀 가입 요청", "POST /api/orgs/{orgId}/teams/{teamId}/join");
         ROWS.put(LEAVE, LEAVE_ENDPOINTS);
     }
