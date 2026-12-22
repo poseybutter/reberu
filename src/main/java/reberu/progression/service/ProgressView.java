@@ -8,6 +8,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import reberu.core.access.TeamContext;
 import reberu.core.calendar.Workdays;
@@ -24,7 +25,7 @@ public class ProgressView {
         this.workdays = workdays;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Progress progress(TeamContext team) {
         String season = YearMonth.from(workdays.today(team.orgId())).toString();
         Optional<Stored> stored = jdbc.sql("""
