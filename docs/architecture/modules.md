@@ -1,7 +1,7 @@
 # 모듈 구조
 
-> 버전: v0.13.0\
-> 수정일: 2026-12-21
+> 버전: v0.14.0\
+> 수정일: 2026-12-22
 
 백엔드 코드를 core, 고정 기능, 모듈로 나누는 경계와 의존 방향, 모듈 사이의 소통 방식, 모듈 계약, 경계 검증을 정한다. 기능 구성은 [product/overview.md](../product/overview.md) §5, 모듈 활성화 규칙은 [architecture/tenancy.md](tenancy.md) §13, 결정의 근거는 [ADR-0002](../adr/0002-core-and-modules.md), [ADR-0014](../adr/0014-module-architecture.md), [ADR-0016](../adr/0016-spring-modulith-events.md)을 따른다. 요구사항 ID 접두어는 `ARCH`다.
 
@@ -243,7 +243,7 @@ flowchart TD
     V4 -- 아니오 --> F
     V4 -- 예 --> V5{source와 migrationLocation이 맞나?}
     V5 -- 아니오 --> F
-    V5 -- 예 --> V6{EXP 출처·알림 종류·실시간 이벤트 이름이 전역 유일한가?}
+    V5 -- 예 --> V6{EXP 출처·알림 종류·실시간 이벤트 이름이 전역 유일하고, 고정 기능 EXP 출처와 겹치지 않나?}
     V6 -- 아니오 --> F
     V6 -- 예 --> OK[/레지스트리 확정, 서버 시작/]
 ```
@@ -268,7 +268,7 @@ flowchart TD
 | 정해진 시각 작업 | core 스케줄러가 켜진 팀·조직 목록만 넘긴다 |
 | 실시간 구독·명령 | core 실시간 계층이 구독·명령 때 확인한다 |
 | 알림 만들기 | core 알림 계층이 종류의 모듈이 켜졌는지 확인한다 |
-| EXP 지급 | 원장이 출처의 모듈(`ModuleStates.expSourceOwner`, 정의의 `expSources()`)이 그 팀에서 켜졌는지 확인한다. 꺼졌으면 지급도 회수도 하지 않는다. 어느 모듈의 출처도 아니면 고정 기능 출처로 보고 확인하지 않는다 |
+| EXP 지급 | 원장이 출처의 모듈(`ModuleStates.expSourceOwner`, 정의의 `expSources()`)이 그 팀에서 켜졌는지 확인한다. 꺼졌으면 지급도 회수도 하지 않는다. 어느 모듈의 출처도 아니면 고정 기능 출처로 보고 확인하지 않는다. 모듈은 고정 기능 출처(`ATTENDANCE`, `STREAK_BONUS`, `TASK_DONE`, `TODO_DONE`)를 등록할 수 없고, 등록하면 서버가 시작하지 않는다(V6) |
 
 | ID | 요구사항 | 수준 |
 | --- | --- | --- |

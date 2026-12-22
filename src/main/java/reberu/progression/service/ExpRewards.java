@@ -1,12 +1,15 @@
 package reberu.progression.service;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import reberu.attendance.AttendanceRecorded;
 import reberu.attendance.AttendanceStreakReached;
 import reberu.core.event.DomainEventListener;
+import reberu.core.module.ModuleStates;
 import reberu.progression.service.ExpLedger.Grant;
 import reberu.progression.service.ExpLedger.Revoke;
 import reberu.task.TaskCompleted;
@@ -22,6 +25,8 @@ public class ExpRewards {
     static final String STREAK_BONUS = "STREAK_BONUS";
     static final String TASK_DONE = "TASK_DONE";
     static final String TODO_DONE = "TODO_DONE";
+
+    static final List<String> FIXED_SOURCES = List.of(ATTENDANCE, STREAK_BONUS, TASK_DONE, TODO_DONE);
 
     private static final int ATTENDANCE_EXP = 10;
     private static final int ATTENDANCE_DAILY_CAP = 1;
@@ -88,6 +93,17 @@ public class ExpRewards {
     void on(TodoUnchecked event) {
         ledger.revoke(new Revoke(event.orgId(), event.teamId(), TODO_DONE, key(TODO_DONE, event.teamId(),
                 event.todoId()), event.version()));
+    }
+
+    static void requireUnclaimedFixedSources(ModuleStates moduleStates) {
+        List<String> claimed = FIXED_SOURCES.stream()
+                .flatMap(source -> moduleStates.expSourceOwner(source).map(module -> source + " ← " + module).stream())
+                .toList();
+        if (!claimed.isEmpty()) {
+            throw new IllegalStateException("모듈 등록 오류(ARCH-MOD-01):\n"
+                    + claimed.stream().map(entry -> "고정 기능 EXP 출처를 모듈이 등록함(V6): " + entry)
+                            .collect(Collectors.joining("\n")));
+        }
     }
 
     static String key(String source, UUID teamId, Object... parts) {

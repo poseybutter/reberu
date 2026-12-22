@@ -19,7 +19,8 @@ class ProgressionConfiguration {
     }
 
     @Bean
-    ExpRewards expRewards(ExpLedger ledger) {
+    ExpRewards expRewards(ExpLedger ledger, ModuleStates moduleStates) {
+        ExpRewards.requireUnclaimedFixedSources(moduleStates);
         return new ExpRewards(ledger);
     }
 
