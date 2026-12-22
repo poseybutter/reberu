@@ -400,7 +400,7 @@ class TodoTest {
         assertThat(perform(put(path() + "/" + id + "/done").contentType(MediaType.APPLICATION_JSON)
                 .content("{}"), member).getStatus()).isEqualTo(400);
         assertThat(events.stream(TodoChecked.class).toList()).containsExactly(new TodoChecked(
-                UUID.fromString(orgId), UUID.fromString(teamId), UUID.fromString(id), member, today));
+                UUID.fromString(orgId), UUID.fromString(teamId), UUID.fromString(id), member, today, 1));
 
         JsonNode unchecked = json(done(id, false, member), 200);
         assertThat(unchecked.get("done").asBoolean()).isFalse();
@@ -416,9 +416,9 @@ class TodoTest {
 
         assertThat(events.stream(TodoUnchecked.class).toList()).containsExactly(
                 new TodoUnchecked(UUID.fromString(orgId), UUID.fromString(teamId), UUID.fromString(id), member,
-                        today),
+                        today, 2),
                 new TodoUnchecked(UUID.fromString(orgId), UUID.fromString(teamId), UUID.fromString(past), member,
-                        pastDoneOn));
+                        pastDoneOn, 1));
         assertThat(events.stream(TodoChecked.class)).hasSize(1);
         assertThat(json(perform(get(path()), member), 200).get("items")).hasSize(1);
     }

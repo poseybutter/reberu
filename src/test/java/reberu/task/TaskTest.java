@@ -417,21 +417,21 @@ class TaskTest {
         JsonNode done = json(state(id, "DONE", member), 200);
         assertThat(done.get("doneAt").isNull()).isFalse();
         assertThat(events.stream(TaskCompleted.class).toList())
-                .containsExactly(new TaskCompleted(org, team, taskId, member, TaskPriority.URGENT));
+                .containsExactly(new TaskCompleted(org, team, taskId, member, TaskPriority.URGENT, 2));
         assertThat(fields(update(id, 2, urgent("업무", teamAdmin), teamAdmin)))
                 .containsExactly("assigneeId:NOT_ALLOWED_VALUE");
         assertThat(update(id, 2, urgent("완료 뒤 제목", member), member).getStatus()).isEqualTo(200);
 
         JsonNode reopened = json(state(id, "ON_HOLD", member), 200);
         assertThat(reopened.get("doneAt").isNull()).isTrue();
-        assertThat(events.stream(TaskReopened.class).toList()).containsExactly(new TaskReopened(org, team, taskId));
+        assertThat(events.stream(TaskReopened.class).toList()).containsExactly(new TaskReopened(org, team, taskId, 4));
         assertThat(update(id, 4, urgent("업무", teamAdmin), teamAdmin).getStatus()).isEqualTo(200);
 
         assertThat(state(id, "DONE", teamAdmin).getStatus()).isEqualTo(200);
         assertThat(perform(delete(path() + "/" + id), teamAdmin).getStatus()).isEqualTo(204);
-        assertThat(events.stream(TaskDeleted.class).toList()).containsExactly(new TaskDeleted(org, team, taskId));
+        assertThat(events.stream(TaskDeleted.class).toList()).containsExactly(new TaskDeleted(org, team, taskId, 7));
         assertThat(events.stream(TaskCompleted.class).toList()).hasSize(2)
-                .last().isEqualTo(new TaskCompleted(org, team, taskId, teamAdmin, TaskPriority.URGENT));
+                .last().isEqualTo(new TaskCompleted(org, team, taskId, teamAdmin, TaskPriority.URGENT, 6));
         assertThat(stateLogs()).containsExactly("TODO>IN_PROGRESS", "IN_PROGRESS>DONE", "DONE>ON_HOLD",
                 "ON_HOLD>DONE");
 

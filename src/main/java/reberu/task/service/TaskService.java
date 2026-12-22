@@ -283,10 +283,10 @@ public class TaskService {
                     taskId, previous.name(), next.name()));
             if (next == TaskState.DONE) {
                 events.publishEvent(new TaskCompleted(team.orgId(), team.teamId(), taskId, task.assigneeId(),
-                        task.priority()));
+                        task.priority(), task.version()));
             }
             else if (previous == TaskState.DONE) {
-                events.publishEvent(new TaskReopened(team.orgId(), team.teamId(), taskId));
+                events.publishEvent(new TaskReopened(team.orgId(), team.teamId(), taskId, task.version()));
             }
         }
         return view(task);
@@ -301,7 +301,7 @@ public class TaskService {
         activityLogs.recordTeam(team.teamId(), new ActivityEntry(team.accountId(), DELETED, TARGET, taskId, null,
                 null));
         if (task.state() == TaskState.DONE) {
-            events.publishEvent(new TaskDeleted(team.orgId(), team.teamId(), taskId));
+            events.publishEvent(new TaskDeleted(team.orgId(), team.teamId(), taskId, task.version()));
         }
     }
 
