@@ -19,6 +19,11 @@ class ProgressionConfiguration {
     }
 
     @Bean
+    ProgressView progressView(JdbcClient jdbc, Workdays workdays) {
+        return new ProgressView(jdbc, workdays);
+    }
+
+    @Bean
     ExpRewards expRewards(ExpLedger ledger, ModuleStates moduleStates) {
         ExpRewards.requireUnclaimedFixedSources(moduleStates);
         return new ExpRewards(ledger);
