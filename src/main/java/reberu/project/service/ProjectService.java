@@ -62,7 +62,7 @@ public class ProjectService {
     static final String RESTORED = "PROJECT_RESTORED";
 
     private static final String TARGET = "PROJECT";
-    private static final Pattern INVISIBLE = Pattern.compile("[\\p{Cc}\\p{Cf}\\p{Cs}\\p{Co}\\p{Cn}]");
+    private static final Pattern INVISIBLE = Pattern.compile("[\\p{Cc}\\p{Cf}\\p{Cs}\\p{Co}\\p{Cn}\\p{Zl}\\p{Zp}]");
 
     private final ProjectRepository projects;
     private final ProjectMemberRepository members;

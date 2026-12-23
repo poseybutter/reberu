@@ -64,7 +64,7 @@ class JdbcIdempotentRequests implements IdempotentRequests {
                 reserve(request, hash);
                 ResponseEntity<?> response = Objects.requireNonNull(action.get(), "처리 결과 없음");
                 int code = response.getStatusCode().value();
-                String body = serialize(response.getBody());
+                String body = serializeResponse(response.getBody());
                 if (!response.getStatusCode().is2xxSuccessful()) {
                     status.setRollbackOnly();
                     return json(code, body);
@@ -149,9 +149,13 @@ class JdbcIdempotentRequests implements IdempotentRequests {
     }
 
     private String serialize(Object body) {
-        String json = body == null ? "" : jsonMapper.writeValueAsString(body);
+        return body == null ? "" : jsonMapper.writeValueAsString(body);
+    }
+
+    private String serializeResponse(Object body) {
+        String json = serialize(body);
         if (json.length() > MAX_BODY_LENGTH) {
-            throw new IllegalStateException("중복 요청 본문 길이 초과");
+            throw new IllegalStateException("저장할 응답 본문 길이 초과");
         }
         return json;
     }

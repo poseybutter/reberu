@@ -70,7 +70,7 @@ public class TaskService {
     static final String DELETED = "TASK_DELETED";
 
     private static final String TARGET = "TASK";
-    private static final Pattern INVISIBLE = Pattern.compile("[\\p{Cc}\\p{Cf}\\p{Cs}\\p{Co}\\p{Cn}]");
+    private static final Pattern INVISIBLE = Pattern.compile("[\\p{Cc}\\p{Cf}\\p{Cs}\\p{Co}\\p{Cn}\\p{Zl}\\p{Zp}]");
 
     private final TaskRepository tasks;
     private final TaskItemRepository items;

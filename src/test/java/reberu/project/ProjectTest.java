@@ -142,6 +142,12 @@ class ProjectTest {
                 .containsExactly("description:TOO_LONG");
         assertThat(fields(create(body("별빛 정원", "첫 줄\t둘째", null, null, null, null, null))))
                 .containsExactly("description:INVALID_FORMAT");
+        assertThat(fields(create(body("별빛\u2028정원", null, null, null, null, null, null))))
+                .containsExactly("name:INVALID_FORMAT");
+        assertThat(fields(create(body("별빛 정원", "첫 줄\u2028둘째", null, null, null, null, null))))
+                .containsExactly("description:INVALID_FORMAT");
+        assertThat(fields(create(body("별빛 정원", "첫 줄\u2029둘째", null, null, null, null, null))))
+                .containsExactly("description:INVALID_FORMAT");
         assertThat(fields(create(body("별빛 정원", null, null, null, "2027-03-02", "2027-03-01", null))))
                 .containsExactly("endDate:NOT_ALLOWED_VALUE");
         assertThat(fields(create(body("별빛 정원", null, viewer, null, null, null, null))))

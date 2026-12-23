@@ -176,7 +176,11 @@ class TaskTest {
         assertThat(fields(create(task("가".repeat(201), null)))).containsExactly("title:TOO_LONG");
         assertThat(fields(create(task("첫​업무", null)))).containsExactly("title:INVALID_FORMAT");
         assertThat(fields(create(task("첫\n업무", null)))).containsExactly("title:INVALID_FORMAT");
+        assertThat(fields(create(task("첫\u2028업무", null)))).containsExactly("title:INVALID_FORMAT");
+        assertThat(fields(create(task("첫\u2029업무", null)))).containsExactly("title:INVALID_FORMAT");
         assertThat(fields(create(with(task("업무", null), "description", "가".repeat(20_001)))))
+                .containsExactly("description:TOO_LONG");
+        assertThat(fields(create(with(task("업무", null), "description", "가".repeat(70_000)))))
                 .containsExactly("description:TOO_LONG");
         assertThat(fields(create(with(task("업무", null), "projectId", null)))).containsExactly("projectId:REQUIRED");
         assertThat(fields(create(with(task("업무", null), "dueDate", null)))).containsExactly("dueDate:REQUIRED");
