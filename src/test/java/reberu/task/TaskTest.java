@@ -200,6 +200,9 @@ class TaskTest {
         assertThat(perform(post(path()).contentType(MediaType.APPLICATION_JSON)
                 .content(jsonMapper.writeValueAsString(task("키 없음", null))), teamAdmin).getStatus())
                 .isEqualTo(400);
+        assertThat(fields(perform(post(path()).contentType(MediaType.APPLICATION_JSON)
+                .content(jsonMapper.writeValueAsString(with(task("키 없음", null), "description",
+                        "가".repeat(70_000)))), teamAdmin))).containsExactly("Idempotency-Key:REQUIRED");
     }
 
     @Test

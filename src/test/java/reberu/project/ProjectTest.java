@@ -164,6 +164,11 @@ class ProjectTest {
                 .get("projectId").asString();
         assertThat(json(perform(get(path() + "/" + trimmed), member), 200).get("description").asString())
                 .isEqualTo("설명");
+        String edged = json(create(body("\u2028양끝 구분\u2029", "\u2029설명\u2028", null, null, null,
+                null, null)), 201).get("projectId").asString();
+        JsonNode edgedView = json(perform(get(path() + "/" + edged), member), 200);
+        assertThat(edgedView.get("name").asString()).isEqualTo("양끝 구분");
+        assertThat(edgedView.get("description").asString()).isEqualTo("설명");
         String crlf = json(create(body("윈도 줄바꿈", "첫 줄\r\n둘째 줄\r\n", null, null, null, null, null)),
                 201).get("projectId").asString();
         assertThat(json(perform(get(path() + "/" + crlf), member), 200).get("description").asString())
