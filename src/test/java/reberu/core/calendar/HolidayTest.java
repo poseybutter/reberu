@@ -139,6 +139,8 @@ class HolidayTest {
         assertThat(fields(add("2027-03-02", " "))).containsExactly("name:REQUIRED");
         assertThat(fields(add("2027-03-02", "가".repeat(41)))).containsExactly("name:TOO_LONG");
         assertThat(fields(add("2027-03-02", "쉬는​날"))).containsExactly("name:INVALID_FORMAT");
+        assertThat(fields(add("2027-03-02", "쉬는\u2028날"))).containsExactly("name:INVALID_FORMAT");
+        assertThat(fields(add("2027-03-02", "쉬는\u2029날"))).containsExactly("name:INVALID_FORMAT");
         assertThat(fields(add("1999-12-31", "옛날"))).containsExactly("day:NOT_ALLOWED_VALUE");
         assertThat(fields(add("2101-01-01", "먼 훗날"))).containsExactly("day:NOT_ALLOWED_VALUE");
         assertThat(add("2027-03-02", "가".repeat(40)).getStatus()).isEqualTo(201);

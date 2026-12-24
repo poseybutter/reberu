@@ -222,6 +222,37 @@ class IdempotentRequestsTest {
     }
 
     @Test
+    @DisplayName("응답 저장 상한을 넘는 요청 본문도 처리하고 본문 전체로 같은 요청 판별")
+    void longRequestBodyIsHandled() {
+        String key = key();
+        String longName = "가".repeat(JdbcIdempotentRequests.MAX_BODY_LENGTH + 1);
+        IdempotentRequest request = request(account, key, new Body(longName));
+
+        ResponseEntity<String> first = requests.execute(request, created());
+        ResponseEntity<String> replayed = requests.execute(request, created());
+
+        assertThat(first.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(replayed.getBody()).isEqualTo(first.getBody());
+        assertThat(handled).hasValue(1);
+        assertThatThrownBy(() -> requests.execute(request(account, key, new Body(longName + "나")), created()))
+                .isInstanceOfSatisfying(ReberuException.class,
+                        exception -> assertThat(exception.code()).isEqualTo(ErrorCode.INVALID_REQUEST));
+        assertThat(handled).hasValue(1);
+    }
+
+    @Test
+    @DisplayName("저장 상한을 넘는 응답 본문은 거부하고 키를 남기지 않음")
+    void longResponseBodyIsRejected() {
+        IdempotentRequest request = request(account, key(), new Body("긴 응답 조직"));
+        String longToken = "a".repeat(JdbcIdempotentRequests.MAX_BODY_LENGTH + 1);
+
+        assertThatThrownBy(() -> requests.execute(request,
+                () -> ResponseEntity.status(HttpStatus.CREATED).body(new Created(handled.incrementAndGet(), longToken))))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(count()).isZero();
+    }
+
+    @Test
     @DisplayName("정리 작업은 만료된 키만 삭제")
     void cleanupDeletesOnlyExpired() {
         String expired = key();

@@ -173,6 +173,8 @@ class TodoTest {
         assertThat(fields(create("가".repeat(201), member))).containsExactly("content:TOO_LONG");
         assertThat(fields(create("첫\n할 일", member))).containsExactly("content:INVALID_FORMAT");
         assertThat(fields(create("첫​할 일", member))).containsExactly("content:INVALID_FORMAT");
+        assertThat(fields(create("첫\u2028할 일", member))).containsExactly("content:INVALID_FORMAT");
+        assertThat(fields(create("첫\u2029할 일", member))).containsExactly("content:INVALID_FORMAT");
         assertThat(count("SELECT COUNT(*) FROM todo")).isZero();
 
         assertThat(create(SUPPLEMENTARY.repeat(200), member).getStatus()).isEqualTo(201);

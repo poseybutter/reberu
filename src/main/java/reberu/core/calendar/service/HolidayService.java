@@ -37,7 +37,7 @@ public class HolidayService {
     static final String REMOVED = "HOLIDAY_REMOVED";
 
     private static final String ACTIVE = "ACTIVE";
-    private static final Pattern INVISIBLE = Pattern.compile("[\\p{Cc}\\p{Cf}\\p{Cs}\\p{Co}\\p{Cn}]");
+    private static final Pattern INVISIBLE = Pattern.compile("[\\p{Cc}\\p{Cf}\\p{Cs}\\p{Co}\\p{Cn}\\p{Zl}\\p{Zp}]");
 
     private final OrgHolidayRepository holidays;
     private final AccessRecheck recheck;

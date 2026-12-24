@@ -204,6 +204,8 @@ class OrgCreationTest {
         assertThat(invalid(body("줄\n바꿈", "basic"))).containsExactly("name:INVALID_FORMAT");
         assertThat(invalid(body("방향\u202E바꿈", "basic"))).containsExactly("name:INVALID_FORMAT");
         assertThat(invalid(body("안\u200B보임", "basic"))).containsExactly("name:INVALID_FORMAT");
+        assertThat(invalid(body("줄\u2028구분", "basic"))).containsExactly("name:INVALID_FORMAT");
+        assertThat(invalid(body("문단\u2029구분", "basic"))).containsExactly("name:INVALID_FORMAT");
         assertThat(invalid(body("가".repeat(41), "basic"))).containsExactly("name:TOO_LONG");
         assertThat(invalid(body("   ", "basic"))).containsExactly("name:REQUIRED");
         assertThat(count("organization")).isZero();
