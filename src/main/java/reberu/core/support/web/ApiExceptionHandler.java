@@ -60,6 +60,9 @@ class ApiExceptionHandler {
         if (exception instanceof ReberuException reberu) {
             return reberu;
         }
+        if (causedByTooLargeBody(exception)) {
+            return new ReberuException(ErrorCode.PAYLOAD_TOO_LARGE);
+        }
         if (exception instanceof BindException bind) {
             return invalid(bindViolations(bind));
         }
@@ -87,6 +90,15 @@ class ApiExceptionHandler {
             return new ReberuException(ErrorCode.PAYLOAD_TOO_LARGE);
         }
         return new ReberuException(ErrorCode.INTERNAL_ERROR);
+    }
+
+    private static boolean causedByTooLargeBody(Throwable exception) {
+        for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+            if (cause instanceof RequestBodyTooLargeException) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static List<FieldViolation> bindViolations(BindException bind) {
