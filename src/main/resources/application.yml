@@ -1,6 +1,9 @@
 spring:
   application:
     name: reberu
+  servlet:
+    multipart:
+      enabled: false
   config:
     import: optional:file:.env[.properties]
   datasource:
@@ -101,6 +104,8 @@ reberu:
     max-members: 100
   task:
     max-items: 50
+  web:
+    max-request-body: ${MAX_REQUEST_BODY:1MB}
   rate-limit:
     max-keys-per-rule: ${RATE_LIMIT_MAX_KEYS_PER_RULE:100000}
     rules:
