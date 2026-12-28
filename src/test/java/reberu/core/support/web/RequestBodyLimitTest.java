@@ -85,6 +85,7 @@ class RequestBodyLimitTest {
         assertThat(atLimit.statusCode()).isEqualTo(200);
         assertThat(atLimit.body()).isEqualTo(String.valueOf(textLength(LIMIT)));
 
+        access.reset();
         HttpResponse<String> over = post("/body-probe", chunked(json(LIMIT + 1)));
         assertThat(over.statusCode()).isEqualTo(413);
         assertThat(over.body()).contains(TOO_LARGE);
