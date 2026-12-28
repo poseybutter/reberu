@@ -1,6 +1,9 @@
 spring:
   application:
     name: reberu
+  servlet:
+    multipart:
+      enabled: false
   config:
     import: optional:file:.env[.properties]
   datasource:

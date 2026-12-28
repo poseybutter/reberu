@@ -78,9 +78,64 @@ class RequestBodyLimitTest {
         assertThat(over.body()).contains(TOO_LARGE);
     }
 
+    @Test
+    @DisplayName("SEC-INPUT-03: Content-Length 없는 폼·멀티파트 본문은 크기와 관계없이 400")
+    void rejectsChunkedFormAndMultipart() throws Exception {
+        String path = "/api/teams/" + UUID.randomUUID() + "/tasks";
+        byte[] body = "a=1".getBytes(StandardCharsets.UTF_8);
+
+        for (String type : new String[] {
+                MediaType.APPLICATION_FORM_URLENCODED_VALUE,
+                "Application/X-WWW-Form-Urlencoded; charset=UTF-8",
+                "multipart/form-data; boundary=x",
+                "multipart/mixed; boundary=x"}) {
+            HttpResponse<String> response = post(path, type, chunked(body));
+            assertThat(response.statusCode()).as(type).isEqualTo(400);
+            assertThat(response.body()).as(type).contains("\"code\":\"INVALID_REQUEST\"");
+        }
+        assertThat(post(path, MediaType.APPLICATION_FORM_URLENCODED_VALUE, fixed(body)).statusCode()).isNotEqualTo(400);
+    }
+
+    @Test
+    @DisplayName("SEC-INPUT-03: 거부한 멀티파트 본문은 오류 처리에서도 파싱 안 함")
+    void doesNotParseRejectedMultipart() throws Exception {
+        String path = "/api/teams/" + UUID.randomUUID() + "/tasks";
+        byte[] body = ("--x\r\nContent-Disposition: form-data; name=\"f\"; filename=\"f\"\r\n\r\n"
+                + "a".repeat(LIMIT + 1) + "\r\n--x--\r\n").getBytes(StandardCharsets.UTF_8);
+
+        HttpResponse<String> response = post(path, "multipart/form-data; boundary=x", chunked(body));
+
+        assertThat(response.statusCode()).isEqualTo(400);
+    }
+
+    @Test
+    @DisplayName("SEC-INPUT-03: 413 응답에도 보안 헤더 포함")
+    void keepsSecurityHeadersOnRejection() throws Exception {
+        HttpResponse<String> over = post("/body-probe", fixed(json(LIMIT + 1)));
+
+        assertThat(over.statusCode()).isEqualTo(413);
+        for (String header : new String[] {
+                "Strict-Transport-Security", "X-Frame-Options", "Content-Security-Policy",
+                "X-Content-Type-Options", "Referrer-Policy", "Permissions-Policy"}) {
+            assertThat(over.headers().firstValue(header)).as(header).isPresent();
+        }
+    }
+
+    @Test
+    @DisplayName("SEC-INPUT-03: 로그인하지 않은 Content-Length 없는 초과 본문은 읽지 않고 401")
+    void leavesChunkedBodyUnreadBeforeAuthentication() throws Exception {
+        String path = "/api/teams/" + UUID.randomUUID() + "/tasks";
+
+        assertThat(post(path, chunked(json(LIMIT + 1))).statusCode()).isEqualTo(401);
+    }
+
     private HttpResponse<String> post(String path, BodyPublisher body) throws Exception {
+        return post(path, MediaType.APPLICATION_JSON_VALUE, body);
+    }
+
+    private HttpResponse<String> post(String path, String contentType, BodyPublisher body) throws Exception {
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
-                .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                .header(HttpHeaders.CONTENT_TYPE, contentType)
                 .POST(body)
                 .build();
         return http.send(request, HttpResponse.BodyHandlers.ofString());

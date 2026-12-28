@@ -331,7 +331,7 @@ flowchart TD
 | --- | --- | --- |
 | SEC-INPUT-01 | 모든 요청 DTO 필드에 형식·길이·범위 검사(Bean Validation)를 둔다. 길이 상한이 없는 문자열 필드는 두지 않는다. 앞뒤 공백을 자른 뒤 길이를 재야 하는 값, 다른 실패와 같은 응답을 해야 하는 값(초대 링크 토큰), 목록의 항목은 서비스에서 검사할 수 있다. 그런 필드와 그 검사를 확인하는 테스트는 `RequestLengthLimitTest`에 적고, 목록에 없는 문자열 필드에 `@Size` 상한이 없으면 테스트가 실패한다. 제약이 있는 요청 본문과 그 안의 레코드에는 `@Valid`를 붙여 검사가 실제로 돌게 한다 | 필수 |
 | SEC-INPUT-02 | DB 조회는 JPA와 매개변수 바인딩만 쓴다. 문자열 연결로 쿼리를 만들지 않는다. 정렬·필터 필드는 허용 목록에서만 고른다 | 필수 |
-| SEC-INPUT-03 | 요청 본문 크기 상한을 둔다(기본 1MB, OQ-47). 넘으면 `413 PAYLOAD_TOO_LARGE`. 상한은 설정 `reberu.web.max-request-body`(환경 변수 `MAX_REQUEST_BODY`, 1KB~10MB)로 바꾼다. 로그인 확인보다 먼저 검사해, `Content-Length`가 상한을 넘으면 본문을 읽지 않고 거부한다. `Content-Length`가 없는 본문은 읽은 양이 상한을 넘는 순간 거부한다. 확인 테스트는 `RequestBodyLimitTest` | 필수 |
+| SEC-INPUT-03 | 요청 본문 크기 상한을 둔다(기본 1MB, OQ-47). 넘으면 `413 PAYLOAD_TOO_LARGE`. 상한은 설정 `reberu.web.max-request-body`(환경 변수 `MAX_REQUEST_BODY`, 1KB~10MB)로 바꾼다. 로그인 확인보다 먼저 검사해, `Content-Length`가 상한을 넘으면 본문을 읽지 않고 거부한다. `Content-Length`가 없는 본문은 읽은 양이 상한을 넘는 순간 거부한다. 로그인하지 않은 요청처럼 본문을 읽지 않고 거부하는 요청은 `401` 등 원래의 응답을 한다. `Content-Length`가 없는 폼(`application/x-www-form-urlencoded`)·멀티파트 요청은 컨테이너가 본문을 직접 읽어 이 상한이 적용되지 않으므로, 크기와 관계없이 `400`으로 거부한다. 파일 업로드 API가 없으므로 멀티파트 파싱은 끈다(`spring.servlet.multipart.enabled=false`). 확인 테스트는 `RequestBodyLimitTest` | 필수 |
 | SEC-INPUT-04 | 서식 있는 글(업무 설명, 리포트 공지 칸)은 저장할 때 허용 목록으로 정리한다. 허용 태그: `p`, `br`, `strong`, `em`, `u`, `s`, `ul`, `ol`, `li`, `blockquote`, `code`, `pre`, `h3`, `h4`, `a`. 허용 속성: `a[href]`만. 그 밖의 태그·속성·`style`·이벤트 속성은 지운다 | 필수 |
 | SEC-INPUT-05 | 링크 주소는 `https`, `http`, `mailto`만 허용한다. 외부 회의 링크는 `https`만 허용한다 | 필수 |
 | SEC-INPUT-06 | 채팅, 질문, 남긴 말, 칭찬 메시지, 이름은 서식 없는 글로만 받고 제어 문자를 거부한다. 보이지 않는 문자의 범위는 SEC-ORG-05와 같고, 여러 줄을 받는 칸도 줄바꿈은 `\n`만 받는다 | 필수 |
