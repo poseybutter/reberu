@@ -67,7 +67,7 @@ class RequestBodyLimitTest {
     }
 
     @Test
-    @DisplayName("SEC-INPUT-03: Content-Length가 기본 상한 1MB 이하면 처리, 넘으면 413 PAYLOAD_TOO_LARGE")
+    @DisplayName("T-INPUT-LIMIT·SEC-INPUT-03: Content-Length가 기본 상한 1MB 이하면 처리, 넘으면 413 PAYLOAD_TOO_LARGE")
     void rejectsDeclaredLengthOverLimit() throws Exception {
         HttpResponse<String> atLimit = post("/body-probe", fixed(json(LIMIT)));
         assertThat(atLimit.statusCode()).isEqualTo(200);

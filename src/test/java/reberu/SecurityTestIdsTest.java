@@ -25,7 +25,7 @@ class SecurityTestIdsTest {
 
     private static final Path SECURITY_DOC = Path.of("docs/architecture/security.md");
     private static final Path CHECKLIST_DOC = Path.of("docs/operations/release-checklist.md");
-    private static final String STAGE = "v0.1";
+    private static final List<String> STAGES = List.of("v0.1", "v0.2");
     private static final Pattern STAGE_HEADING = Pattern.compile("^#### (v\\d+\\.\\d+)(?: 이후)? 보안 테스트$");
     private static final Pattern TEST_ID =
             Pattern.compile("(?<![A-Za-z0-9-])T-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*(?:-\\*)?");
@@ -65,9 +65,9 @@ class SecurityTestIdsTest {
     private static final Set<String> NOT_YET = Set.of();
 
     @Test
-    @DisplayName("security.md §15.1의 v0.1 보안 테스트 ID마다 그 ID를 이름에 적은 테스트가 하나 이상 있음")
+    @DisplayName("security.md §15.1의 만든 단계 보안 테스트 ID마다 그 ID를 이름에 적은 테스트가 하나 이상 있음")
     void everyStageTestIdHasTests() throws IOException {
-        Map<String, Set<String>> tests = testsById(documentedIds().get(STAGE));
+        Map<String, Set<String>> tests = testsById(stageIds());
 
         List<String> missing = tests.entrySet().stream()
                 .filter(entry -> entry.getValue().isEmpty() && !NOT_YET.contains(entry.getKey()))
@@ -76,7 +76,7 @@ class SecurityTestIdsTest {
                 .toList();
 
         assertThat(tests).hasSizeGreaterThan(30);
-        assertThat(missing).as("테스트가 없는 v0.1 보안 테스트 ID").isEmpty();
+        assertThat(missing).as("테스트가 없는 만든 단계 보안 테스트 ID").isEmpty();
         assertThat(done).as("테스트가 생겼거나 문서에 없는 ID는 NOT_YET에서 지움").isEmpty();
     }
 
@@ -101,9 +101,9 @@ class SecurityTestIdsTest {
     }
 
     @Test
-    @DisplayName("release-checklist.md의 v0.1 보안 테스트 연결표가 실제 테스트 클래스와 같음")
+    @DisplayName("release-checklist.md의 만든 단계 보안 테스트 연결표가 실제 테스트 클래스와 같음")
     void checklistMatchesTests() throws IOException {
-        Map<String, Set<String>> tests = testsById(documentedIds().get(STAGE));
+        Map<String, Set<String>> tests = testsById(stageIds());
         Map<String, String> expected = new LinkedHashMap<>();
         tests.forEach((id, classes) -> expected.put(id, classes.isEmpty() ? "없음" : String.join(", ", classes)));
         Map<String, String> documented = new LinkedHashMap<>();
@@ -224,8 +224,13 @@ class SecurityTestIdsTest {
                 ids.computeIfAbsent(stage, key -> new ArrayList<>()).add(matcher.group());
             }
         }
-        assertThat(ids).as("security.md §15.1 단계별 표").containsKey(STAGE);
+        assertThat(ids).as("security.md §15.1 단계별 표").containsKeys(STAGES.toArray(String[]::new));
         return ids;
+    }
+
+    private static List<String> stageIds() throws IOException {
+        Map<String, List<String>> documented = documentedIds();
+        return STAGES.stream().flatMap(stage -> documented.get(stage).stream()).toList();
     }
 
     private static Map<String, Set<String>> testsById(List<String> ids) {

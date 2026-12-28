@@ -375,6 +375,60 @@ class AttendanceTest {
     }
 
     @Test
+    @DisplayName("RULE-ATT-11·20: 재계산으로 연속 수가 줄어도 이미 지급한 연속 보너스는 회수하지 않음")
+    void keepsStreakBonusWhenRecalculationShortensStreak() throws Exception {
+        TeamContext team = context(member, Role.TEAM_MEMBER);
+        UUID org = UUID.fromString(orgId);
+        LocalDate wednesday = LocalDate.parse("2027-03-03");
+        insertHoliday(wednesday);
+        for (String day : List.of("2027-03-01", "2027-03-02", "2027-03-04")) {
+            attendance.record(team, kst(day + "T09:00:00"));
+        }
+        awaitStreakBonuses(member, List.of(5));
+
+        jdbc.sql("DELETE FROM org_holiday").update();
+        recalculation.recalculate(org, wednesday);
+
+        assertThat(streak(member)).containsExactly(1, "2027-03-04", "2027-03-04");
+        assertThat(streakBonuses(member)).containsExactly(5);
+    }
+
+    @Test
+    @DisplayName("RULE-ATT-08·20: 휴일을 넣어 두 구간이 합쳐지면 새 시작일의 문턱 보너스를 다시 지급")
+    void grantsAgainWhenMergedRunGetsNewStart() throws Exception {
+        TeamContext team = context(member, Role.TEAM_MEMBER);
+        for (String day : List.of("2027-03-01", "2027-03-02", "2027-03-04", "2027-03-05", "2027-03-08")) {
+            attendance.record(team, kst(day + "T09:00:00"));
+        }
+        awaitStreakBonuses(member, List.of(5));
+        LocalDate wednesday = LocalDate.parse("2027-03-03");
+
+        insertHoliday(wednesday);
+        recalculation.recalculate(UUID.fromString(orgId), wednesday);
+
+        assertThat(streak(member)).containsExactly(5, "2027-03-01", "2027-03-08");
+        awaitStreakBonuses(member, List.of(5, 5, 20));
+    }
+
+    private List<Integer> streakBonuses(UUID account) {
+        return jdbc.sql("""
+                        SELECT amount FROM exp_ledger
+                        WHERE team_id = :team AND account_id = :account AND source = 'STREAK_BONUS'
+                        ORDER BY amount
+                        """)
+                .param("team", teamId).param("account", account.toString())
+                .query(Integer.class).list();
+    }
+
+    private void awaitStreakBonuses(UUID account, List<Integer> expected) throws InterruptedException {
+        Instant deadline = Instant.now().plus(WAIT);
+        while (!streakBonuses(account).equals(expected) && Instant.now().isBefore(deadline)) {
+            Thread.sleep(50);
+        }
+        assertThat(streakBonuses(account)).containsExactlyElementsOf(expected);
+    }
+
+    @Test
     @DisplayName("RULE-ATT-18: 휴일을 뺀 뒤 재계산보다 출석이 먼저 와도 옛 달력의 캐시를 늘리지 않고 문턱 이벤트를 내지 않음")
     void recordsFromAttendanceBeforeRecalculation() {
         TeamContext team = context(member, Role.TEAM_MEMBER);

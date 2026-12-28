@@ -1,7 +1,7 @@
 # 릴리스 점검
 
-> 버전: v0.4.0\
-> 수정일: 2026-11-30
+> 버전: v0.5.0\
+> 수정일: 2026-12-28
 
 단계(MVP 단계, [product/overview.md](../product/overview.md) §6)를 마칠 때 확인한 것을 남긴다. 완료 기준이 어느 테스트로 확인되는지를 여기서 찾는다. 보안 테스트의 정의는 [architecture/security.md](../architecture/security.md) §15를 따른다.
 
@@ -145,3 +145,16 @@
 - ID 토큰에 `auth_time`이 없으면 지금 시각을 최근 인증 시각으로 쓴다.
 - 가입 동의 직후 한 시간은 최근 인증으로 본다.
 - 조직 활동 기록 커서는 필터를 바꿔 다시 써도 거부하지 않는다.
+
+## 2. v0.2
+
+### 2.1 보안 테스트 연결표
+
+[architecture/security.md](../architecture/security.md) §15.1의 v0.2 보안 테스트 ID와 그 ID를 이름에 적은 테스트 클래스다. §1.1과 같은 규칙으로 `SecurityTestIdsTest`가 대조한다.
+
+| 테스트 ID | 테스트 클래스 |
+| --- | --- |
+| `T-XSS-SANITIZE` | `RichTextTest` |
+| `T-INPUT-LIMIT` | `RequestBodyLimitTest`, `RequestLengthLimitTest` |
+| `T-AUTHZ-TASK` | `TaskTest` |
+| `T-AUTHZ-RELOCK` | `AccessRecheckTest` |

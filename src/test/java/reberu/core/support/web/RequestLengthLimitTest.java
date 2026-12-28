@@ -69,7 +69,7 @@ class RequestLengthLimitTest {
     RequestMappingHandlerMapping handlerMapping;
 
     @Test
-    @DisplayName("SEC-INPUT-01: 요청 본문의 모든 문자열에 @Size 상한 또는 서비스 검사, 제약이 있는 본문은 @Valid")
+    @DisplayName("T-INPUT-LIMIT·SEC-INPUT-01: 요청 본문의 모든 문자열에 @Size 상한 또는 서비스 검사, 제약이 있는 본문은 @Valid")
     void everyRequestStringHasLimit() {
         List<String> violations = new ArrayList<>();
         Set<String> serviceChecked = new TreeSet<>();
