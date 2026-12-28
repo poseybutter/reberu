@@ -2,21 +2,36 @@ package reberu.core.support.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.Filter;
+import jakarta.servlet.ReadListener;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.ServletInputStream;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
+import jakarta.servlet.http.Part;
+import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpRequest.BodyPublisher;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.util.Collection;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.Ordered;
@@ -43,6 +58,14 @@ class RequestBodyLimitTest {
 
     private final HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
 
+    @Autowired
+    BodyAccess access;
+
+    @BeforeEach
+    void resetAccess() {
+        access.reset();
+    }
+
     @Test
     @DisplayName("SEC-INPUT-03: Content-Length가 기본 상한 1MB 이하면 처리, 넘으면 413 PAYLOAD_TOO_LARGE")
     void rejectsDeclaredLengthOverLimit() throws Exception {
@@ -65,6 +88,7 @@ class RequestBodyLimitTest {
         HttpResponse<String> over = post("/body-probe", chunked(json(LIMIT + 1)));
         assertThat(over.statusCode()).isEqualTo(413);
         assertThat(over.body()).contains(TOO_LARGE);
+        assertThat(access.bytesRead.get()).isPositive();
     }
 
     @Test
@@ -106,6 +130,8 @@ class RequestBodyLimitTest {
         HttpResponse<String> response = post(path, "multipart/form-data; boundary=x", chunked(body));
 
         assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(access.partCalls).hasValue(0);
+        assertThat(access.bytesRead).hasValue(0);
     }
 
     @Test
@@ -127,6 +153,7 @@ class RequestBodyLimitTest {
         String path = "/api/teams/" + UUID.randomUUID() + "/tasks";
 
         assertThat(post(path, chunked(json(LIMIT + 1))).statusCode()).isEqualTo(401);
+        assertThat(access.bytesRead).hasValue(0);
     }
 
     private HttpResponse<String> post(String path, BodyPublisher body) throws Exception {
@@ -170,8 +197,104 @@ class RequestBodyLimitTest {
         }
 
         @Bean
+        BodyAccess bodyAccess() {
+            return new BodyAccess();
+        }
+
+        @Bean
+        FilterRegistrationBean<Filter> bodyAccessFilter(BodyAccess access) {
+            FilterRegistrationBean<Filter> registration = new FilterRegistrationBean<>((request, response, chain) ->
+                    chain.doFilter(new RecordingRequest((HttpServletRequest) request, access), response));
+            registration.setOrder(Ordered.HIGHEST_PRECEDENCE);
+            registration.setDispatcherTypes(DispatcherType.REQUEST, DispatcherType.ERROR);
+            return registration;
+        }
+
+        @Bean
         ProbeController bodyProbeController() {
             return new ProbeController();
+        }
+
+    }
+
+    static class BodyAccess {
+
+        final AtomicInteger bytesRead = new AtomicInteger();
+        final AtomicInteger partCalls = new AtomicInteger();
+
+        void reset() {
+            bytesRead.set(0);
+            partCalls.set(0);
+        }
+
+    }
+
+    private static final class RecordingRequest extends HttpServletRequestWrapper {
+
+        private final BodyAccess access;
+
+        RecordingRequest(HttpServletRequest request, BodyAccess access) {
+            super(request);
+            this.access = access;
+        }
+
+        @Override
+        public ServletInputStream getInputStream() throws IOException {
+            ServletInputStream delegate = super.getInputStream();
+            return new ServletInputStream() {
+
+                @Override
+                public int read() throws IOException {
+                    int value = delegate.read();
+                    if (value != -1) {
+                        access.bytesRead.incrementAndGet();
+                    }
+                    return value;
+                }
+
+                @Override
+                public int read(byte[] buffer, int offset, int length) throws IOException {
+                    int count = delegate.read(buffer, offset, length);
+                    if (count > 0) {
+                        access.bytesRead.addAndGet(count);
+                    }
+                    return count;
+                }
+
+                @Override
+                public boolean isFinished() {
+                    return delegate.isFinished();
+                }
+
+                @Override
+                public boolean isReady() {
+                    return delegate.isReady();
+                }
+
+                @Override
+                public void setReadListener(ReadListener listener) {
+                    delegate.setReadListener(listener);
+                }
+
+            };
+        }
+
+        @Override
+        public BufferedReader getReader() throws IOException {
+            access.bytesRead.incrementAndGet();
+            return super.getReader();
+        }
+
+        @Override
+        public Collection<Part> getParts() throws IOException, ServletException {
+            access.partCalls.incrementAndGet();
+            return super.getParts();
+        }
+
+        @Override
+        public Part getPart(String name) throws IOException, ServletException {
+            access.partCalls.incrementAndGet();
+            return super.getPart(name);
         }
 
     }
