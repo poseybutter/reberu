@@ -586,6 +586,19 @@ class AttendanceTest {
                 .containsExactly(tuple(3, "2027-03-01", LocalDate.parse("2027-03-03")));
     }
 
+    @Test
+    @DisplayName("RULE-COM-05: 2000~2100년 밖의 도장판 기간은 400, 경계 날짜는 조회")
+    void rejectsUnsupportedBoardDates() throws Exception {
+        for (String day : List.of("1999-12-31", "2101-01-01", "+999999999-01-01")) {
+            assertThat(fields(perform(get(path()).param("from", day).param("to", day), member)))
+                    .containsExactly("from:NOT_ALLOWED_VALUE", "to:NOT_ALLOWED_VALUE");
+        }
+        for (String day : List.of("2000-01-01", "2100-12-31")) {
+            assertThat(json(perform(get(path()).param("from", day).param("to", day), member), 200).get("days"))
+                    .hasSize(1);
+        }
+    }
+
     private String path() {
         return "/api/teams/" + teamId + "/attendance";
     }

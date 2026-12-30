@@ -35,6 +35,7 @@ import reberu.core.support.FieldReason;
 import reberu.core.support.FieldViolation;
 import reberu.core.support.ReberuException;
 import reberu.core.support.RichText;
+import reberu.core.support.SupportedDates;
 import reberu.core.support.Uuids;
 import reberu.core.tenancy.TeamFields;
 import reberu.core.tenancy.TeamFields.CustomField;
@@ -119,6 +120,12 @@ public class TaskService {
         String scope = "tasks:" + teamId + ":" + filter.state() + ":" + filter.assigneeId() + ":"
                 + filter.projectId() + ":" + filter.priority() + ":" + filter.mine() + ":" + filter.dueFrom() + ":"
                 + filter.dueTo();
+        List<FieldViolation> unsupported = new ArrayList<>();
+        checkSupported(unsupported, "dueFrom", filter.dueFrom());
+        checkSupported(unsupported, "dueTo", filter.dueTo());
+        if (!unsupported.isEmpty()) {
+            throw new ReberuException(ErrorCode.INVALID_REQUEST, unsupported);
+        }
         if (filter.dueFrom() != null && filter.dueTo() != null && filter.dueFrom().isAfter(filter.dueTo())) {
             throw new ReberuException(ErrorCode.INVALID_REQUEST,
                     List.of(new FieldViolation("dueTo", FieldReason.NOT_ALLOWED_VALUE)));
@@ -350,10 +357,13 @@ public class TaskService {
             violations.add(new FieldViolation("assigneeId", FieldReason.NOT_ALLOWED_VALUE));
         }
         LocalDate startDate = input.startDate() == null ? input.dueDate() : input.startDate();
+        checkSupported(violations, "startDate", input.startDate());
+        checkSupported(violations, "dueDate", input.dueDate());
         if (input.dueDate() == null) {
             violations.add(new FieldViolation("dueDate", FieldReason.REQUIRED));
         }
-        else if (startDate.isAfter(input.dueDate())) {
+        else if (SupportedDates.supports(input.dueDate()) && SupportedDates.supports(startDate)
+                && startDate.isAfter(input.dueDate())) {
             violations.add(new FieldViolation("dueDate", FieldReason.NOT_ALLOWED_VALUE));
         }
         List<Line> lines = checkItems(violations, input.items());
@@ -431,6 +441,12 @@ public class TaskService {
             violations.add(new FieldViolation("labelIds", FieldReason.NOT_ALLOWED_VALUE));
         }
         return checked;
+    }
+
+    private static void checkSupported(List<FieldViolation> violations, String field, LocalDate date) {
+        if (date != null && !SupportedDates.supports(date)) {
+            violations.add(new FieldViolation(field, FieldReason.NOT_ALLOWED_VALUE));
+        }
     }
 
     private static Map<UUID, String> checkFields(List<FieldViolation> violations, List<CustomField> fields,

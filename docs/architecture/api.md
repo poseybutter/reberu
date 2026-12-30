@@ -1,7 +1,7 @@
 # API 목록
 
-> 버전: v0.32.0\
-> 수정일: 2026-12-23
+> 버전: v0.33.0\
+> 수정일: 2026-12-30
 
 브라우저가 부르는 REST API의 주소 체계, 공통 형식, v0.1 API 목록을 정한다. 권한 규칙은 [architecture/tenancy.md](tenancy.md) §9·§10, 보안 요구사항은 [architecture/security.md](security.md), 화면은 [product/screens.md](../product/screens.md), 엔티티는 [domain/model.md](../domain/model.md)를 따른다. 실시간 채널은 [architecture/realtime.md](realtime.md)가 맡는다. 요구사항 ID 접두어는 `API`다.
 
@@ -42,7 +42,7 @@
 | --- | --- |
 | 본문 | JSON, UTF-8. 필드 이름은 camelCase |
 | 시각 | `UTC_TIMESTAMP`는 ISO-8601 UTC(`2026-11-05T01:02:03.123456Z`). 조직 시간대 변환은 화면이 한다 |
-| 날짜 | `LOCAL_DATE`는 `YYYY-MM-DD`(조직 시간대 기준 날짜) |
+| 날짜 | `LOCAL_DATE`는 `YYYY-MM-DD`(조직 시간대 기준 날짜). 요청 값은 2000-01-01~2100-12-31이고 벗어나면 `400`(해당 필드 `NOT_ALLOWED_VALUE`, RULE-COM-05) |
 | 코드 값 | 대문자 상수(`ACTIVE`, `TEAM_ADMIN`) |
 | 빈 값 | 값이 없는 필드는 `null`로 보낸다. 필드를 빼지 않는다 |
 | 성공 | 조회 `200`, 만들기 `201`(본문에 만든 자원), 본문 없는 행동 `204` |

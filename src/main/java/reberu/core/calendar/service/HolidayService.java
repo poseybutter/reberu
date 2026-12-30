@@ -24,13 +24,12 @@ import reberu.core.support.ErrorCode;
 import reberu.core.support.FieldReason;
 import reberu.core.support.FieldViolation;
 import reberu.core.support.ReberuException;
+import reberu.core.support.SupportedDates;
 import reberu.core.support.Uuids;
 
 public class HolidayService {
 
     public static final int NAME_MAX = 40;
-    public static final int MIN_YEAR = 2000;
-    public static final int MAX_YEAR = 2100;
 
     static final String ADDED = "HOLIDAY_ADDED";
     static final String RENAMED = "HOLIDAY_RENAMED";
@@ -62,7 +61,7 @@ public class HolidayService {
 
     @Transactional(readOnly = true)
     public List<HolidayView> list(UUID orgId, Integer year) {
-        if (year == null || year < MIN_YEAR || year > MAX_YEAR) {
+        if (year == null || !SupportedDates.supports(year)) {
             throw invalid("year", year == null ? FieldReason.REQUIRED : FieldReason.NOT_ALLOWED_VALUE);
         }
         List<OrgHoliday> found = holidays.findByOrgIdAndDayBetweenOrderByDay(orgId, LocalDate.of(year, 1, 1),
@@ -87,7 +86,7 @@ public class HolidayService {
         if (day == null) {
             throw invalid("day", FieldReason.REQUIRED);
         }
-        if (day.getYear() < MIN_YEAR || day.getYear() > MAX_YEAR) {
+        if (!SupportedDates.supports(day)) {
             throw invalid("day", FieldReason.NOT_ALLOWED_VALUE);
         }
         String stripped = checkName(name);

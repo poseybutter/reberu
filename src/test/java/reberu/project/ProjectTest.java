@@ -376,6 +376,22 @@ class ProjectTest {
         assertThat(longSecond.get("nextCursor").isNull()).isTrue();
     }
 
+    @Test
+    @DisplayName("RULE-COM-05: 2000~2100년 밖의 시작일·끝일은 만들기·고치기 400, 경계 날짜는 저장")
+    void rejectsUnsupportedDates() throws Exception {
+        Map<String, Object> valid = body("경계 프로젝트", null, null, null, "2000-01-01", "2100-12-31", null);
+        String id = json(create(valid), 201).get("projectId").asString();
+        for (String day : List.of("1999-12-31", "2101-01-01", "+999999999-01-01")) {
+            for (String field : List.of("startDate", "endDate")) {
+                Map<String, Object> invalid = new LinkedHashMap<>(valid);
+                invalid.put(field, day);
+                assertThat(fields(create(invalid))).containsExactly(field + ":NOT_ALLOWED_VALUE");
+                assertThat(fields(update(id, 0, invalid))).containsExactly(field + ":NOT_ALLOWED_VALUE");
+            }
+        }
+        assertThat(count("SELECT COUNT(*) FROM project")).isEqualTo(1);
+    }
+
     private String path() {
         return "/api/teams/" + teamId + "/projects";
     }

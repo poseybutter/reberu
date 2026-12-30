@@ -35,6 +35,7 @@ import reberu.core.support.ErrorCode;
 import reberu.core.support.FieldReason;
 import reberu.core.support.FieldViolation;
 import reberu.core.support.ReberuException;
+import reberu.core.support.SupportedDates;
 import reberu.core.support.Uuids;
 import reberu.core.tenancy.TeamFields;
 import reberu.core.tenancy.TeamFields.CustomField;
@@ -264,7 +265,16 @@ public class ProjectService {
         if (input.leadId() != null && active.get(input.leadId()) == Role.VIEWER) {
             violations.add(new FieldViolation("leadId", FieldReason.NOT_ALLOWED_VALUE));
         }
-        if (input.startDate() != null && input.endDate() != null && input.startDate().isAfter(input.endDate())) {
+        boolean startSupported = input.startDate() == null || SupportedDates.supports(input.startDate());
+        boolean endSupported = input.endDate() == null || SupportedDates.supports(input.endDate());
+        if (!startSupported) {
+            violations.add(new FieldViolation("startDate", FieldReason.NOT_ALLOWED_VALUE));
+        }
+        if (!endSupported) {
+            violations.add(new FieldViolation("endDate", FieldReason.NOT_ALLOWED_VALUE));
+        }
+        if (startSupported && endSupported && input.startDate() != null && input.endDate() != null
+                && input.startDate().isAfter(input.endDate())) {
             violations.add(new FieldViolation("endDate", FieldReason.NOT_ALLOWED_VALUE));
         }
         List<CustomField> fields = teamFields.fields(teamId, TeamFields.Target.PROJECT).stream()
