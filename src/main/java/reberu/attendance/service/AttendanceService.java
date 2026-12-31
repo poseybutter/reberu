@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.annotation.Transactional;
 import reberu.attendance.AttendanceRecorded;
@@ -31,6 +32,7 @@ import reberu.core.support.ErrorCode;
 import reberu.core.support.FieldReason;
 import reberu.core.support.FieldViolation;
 import reberu.core.support.ReberuException;
+import reberu.core.support.SupportedDates;
 import reberu.core.support.Uuids;
 import reberu.core.tenancy.OrgTimeZones;
 import reberu.core.tenancy.TeamLocks;
@@ -101,6 +103,13 @@ public class AttendanceService {
         else if (from == null || to == null) {
             throw new ReberuException(ErrorCode.INVALID_REQUEST,
                     List.of(new FieldViolation(from == null ? "from" : "to", FieldReason.REQUIRED)));
+        }
+        List<FieldViolation> unsupported = Stream.of(Map.entry("from", from), Map.entry("to", to))
+                .filter(bound -> !SupportedDates.supports(bound.getValue()))
+                .map(bound -> new FieldViolation(bound.getKey(), FieldReason.NOT_ALLOWED_VALUE))
+                .toList();
+        if (!unsupported.isEmpty()) {
+            throw new ReberuException(ErrorCode.INVALID_REQUEST, unsupported);
         }
         if (from.isAfter(to) || ChronoUnit.DAYS.between(from, to) >= BOARD_MAX_DAYS) {
             throw new ReberuException(ErrorCode.INVALID_REQUEST,

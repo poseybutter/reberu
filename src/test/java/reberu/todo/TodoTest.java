@@ -475,6 +475,21 @@ class TodoTest {
         assertThat(code(perform(delete(path() + "/" + id), member), 409)).isEqualTo("READ_ONLY");
     }
 
+    @Test
+    @DisplayName("RULE-COM-05: 2000~2100년 밖의 날짜로 조회·순서 바꾸기는 400, 경계 날짜는 처리")
+    void rejectsUnsupportedDates() throws Exception {
+        for (String day : List.of("1999-12-31", "2101-01-01", "+999999999-01-01")) {
+            assertThat(fields(perform(get(path()).param("day", day), member)))
+                    .containsExactly("day:NOT_ALLOWED_VALUE");
+            assertThat(fields(reorder(LocalDate.parse(day), List.of(), member)))
+                    .containsExactly("day:NOT_ALLOWED_VALUE");
+        }
+        for (String day : List.of("2000-01-01", "2100-12-31")) {
+            assertThat(json(perform(get(path()).param("day", day), member), 200).get("items")).isEmpty();
+            assertThat(reorder(LocalDate.parse(day), List.of(), member).getStatus()).isEqualTo(200);
+        }
+    }
+
     private String path() {
         return "/api/teams/" + teamId + "/todos";
     }

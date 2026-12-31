@@ -25,6 +25,7 @@ import reberu.core.support.ErrorCode;
 import reberu.core.support.FieldReason;
 import reberu.core.support.FieldViolation;
 import reberu.core.support.ReberuException;
+import reberu.core.support.SupportedDates;
 import reberu.core.support.Uuids;
 import reberu.core.tenancy.TeamLocks;
 import reberu.todo.TodoChecked;
@@ -64,6 +65,7 @@ public class TodoService {
 
     @Transactional(readOnly = true)
     public DayView day(TeamContext team, LocalDate day) {
+        requireSupported(day);
         LocalDate target = day == null ? workdays.today(team.orgId()) : day;
         return dayView(target, todos.findDay(team.teamId(), team.accountId(), target));
     }
@@ -163,6 +165,7 @@ public class TodoService {
     @Transactional
     public DayView reorder(TeamContext requested, LocalDate day, List<UUID> todoIds) {
         TeamContext team = lock(requested);
+        requireSupported(day);
         List<Todo> current = todos.findDayForUpdate(team.teamId(), team.accountId(), day);
         Map<UUID, Todo> byId = current.stream().collect(Collectors.toMap(Todo::id, Function.identity()));
         if (todoIds == null || todoIds.stream().anyMatch(Objects::isNull) || todoIds.size() != current.size()
@@ -221,6 +224,13 @@ public class TodoService {
     private void requireRoom(TeamContext team, LocalDate day) {
         if (todos.countDay(team.teamId(), team.accountId(), day) >= DAY_MAX) {
             throw new ReberuException(ErrorCode.LIMIT_EXCEEDED);
+        }
+    }
+
+    private static void requireSupported(LocalDate day) {
+        if (day != null && !SupportedDates.supports(day)) {
+            throw new ReberuException(ErrorCode.INVALID_REQUEST,
+                    List.of(new FieldViolation("day", FieldReason.NOT_ALLOWED_VALUE)));
         }
     }
 

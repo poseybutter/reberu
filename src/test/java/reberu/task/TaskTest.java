@@ -575,6 +575,27 @@ class TaskTest {
         assertThat(taskCounts).containsExactly(Map.entry("달빛 정원", 1), Map.entry("별빛 정원", 2));
     }
 
+    @Test
+    @DisplayName("RULE-COM-05: 2000~2100년 밖의 시작일·마감일·마감 거르기는 400, 경계 날짜는 저장과 조회")
+    void rejectsUnsupportedDates() throws Exception {
+        for (String day : List.of("1999-12-31", "2101-01-01", "+999999999-01-01")) {
+            assertThat(fields(create(with(task("업무", null), "dueDate", day))))
+                    .containsExactly("dueDate:NOT_ALLOWED_VALUE");
+            assertThat(fields(create(with(task("업무", null), "startDate", day))))
+                    .containsExactly("startDate:NOT_ALLOWED_VALUE");
+            assertThat(fields(perform(get(path()).param("dueFrom", day), member)))
+                    .containsExactly("dueFrom:NOT_ALLOWED_VALUE");
+            assertThat(fields(perform(get(path()).param("dueTo", day), member)))
+                    .containsExactly("dueTo:NOT_ALLOWED_VALUE");
+        }
+        String id = json(create(with(with(task("경계", null), "startDate", "2000-01-01"), "dueDate",
+                "2100-12-31")), 201).get("taskId").asString();
+        assertThat(fields(update(id, 0, with(task("경계", null), "dueDate", "+999999999-01-01"))))
+                .containsExactly("dueDate:NOT_ALLOWED_VALUE");
+        assertThat(json(perform(get(path()).param("dueFrom", "2000-01-01").param("dueTo", "2100-12-31"), member),
+                200).get("items")).hasSize(1);
+    }
+
     private String path() {
         return "/api/teams/" + teamId + "/tasks";
     }
